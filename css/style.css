@@ -400,6 +400,13 @@ p:last-child { margin-bottom: 0; }
   margin-top: 48px;
 }
 
+/* Home page: three services side by side */
+.services-grid--three { grid-template-columns: repeat(3, 1fr); }
+.services-grid--three .service-card { display: flex; flex-direction: column; }
+.services-grid--three .service-card__body { display: flex; flex-direction: column; flex: 1; }
+.services-grid--three .service-card__list { grid-template-columns: 1fr; }
+.services-grid--three .service-card__cta { margin-top: auto; padding-top: 20px; }
+
 .service-card {
   background: var(--white);
   border: 1px solid var(--light);
@@ -906,12 +913,16 @@ p:last-child { margin-bottom: 0; }
 
 /* ---- RESPONSIVE ---- */
 
-@media (max-width: 900px) {
+/* Five menu items need more room than the rest of the layout does */
+@media (max-width: 1060px) {
   .header__nav,
   .header__phone { display: none; }
   .header__burger { display: flex; }
+}
 
-  .services-grid { grid-template-columns: 1fr; }
+@media (max-width: 900px) {
+  .services-grid,
+  .services-grid--three { grid-template-columns: 1fr; }
   .why-grid { grid-template-columns: 1fr 1fr; }
   .areas__grid { grid-template-columns: repeat(3, 1fr); }
   .footer__grid { grid-template-columns: 1fr 1fr; }
