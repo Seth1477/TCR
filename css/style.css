@@ -806,6 +806,7 @@ p:last-child { margin-bottom: 0; }
 
 .stars { color: #e39a00; letter-spacing: 1px; white-space: nowrap; }
 .g-mark { flex-shrink: 0; }
+.addr { word-spacing: .18em; } /* keeps "7751 16" from reading as one number */
 #reviews, #jobs { scroll-margin-top: 36px; }
 
 .hero__rating {
