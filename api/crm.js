@@ -56,7 +56,7 @@ const actions = {
     };
   },
   async quote_save(b) { return { id: (await quotes.save(b)).id }; },
-  async quote_send({ id, email }) { await quotes.send(id, { email: email === true }); return {}; },
+  async quote_send({ id, email, checked }) { await quotes.send(id, { email: email === true, checked: checked === true }); return {}; },
   async quote_revise({ id }) { return { id: (await quotes.revise(id)).id }; },
   async quote_withdraw({ id }) { await quotes.withdraw(id); return {}; },
   async quote_delete({ id }) { await quotes.remove(id); return {}; },
@@ -122,7 +122,7 @@ const actions = {
     if (!step) throw new crm.UserError('Unknown message.');
     const sample = { name: 'Sam Example', service: 'Tree Removal', city: 'Sherwood Park', address: '123 Example Street', amount_cents: 185000,
       job_date: time.addDays(time.today(), 1), job_window: '8 to 10 am', phone: '', email: '' };
-    const vars = crm.variables(sample, settings, { token: 'example', gst: settings.gst_default, total_cents: 185000, valid_until: time.addDays(time.today(), settings.quote_days) });
+    const vars = crm.variables(sample, settings, { token: 'example', summary: 'This is where the summary from your PDF goes.', file_id: 1, gst: settings.gst_default, total_cents: 185000, valid_until: time.addDays(time.today(), settings.quote_days) });
     await mail.sendToCustomer({ to: process.env.GMAIL_USER, subject: `[Test] ${crm.renderSubject(step.subject, vars)}`, text: crm.render(step.body, vars), settings, token: 'test' });
     return { to: process.env.GMAIL_USER };
   },

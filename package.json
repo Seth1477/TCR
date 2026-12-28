@@ -1,7 +1,7 @@
 {
   "scripts": {
     "dev": "node dev/server.js",
-    "test": "node --test --test-isolation=none dev/forms.test.js dev/followups.test.js dev/booking.test.js dev/admin.test.js dev/quotes.test.js"
+    "test": "node --test --test-isolation=none dev/forms.test.js dev/followups.test.js dev/booking.test.js dev/admin.test.js dev/quotes.test.js dev/pdf.test.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "nodemailer": "^8.0.4",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "unpdf": "^3.1.0"
   }
 }

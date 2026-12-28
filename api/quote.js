@@ -11,6 +11,8 @@ const { esc } = require('./_lib/mail');
 const PREVIEW = /bot\b|facebookexternalhit|whatsapp|preview|crawler|spider|slurp/i;
 
 const date = (ymd) => `${time.longDate(ymd)}, ${ymd.slice(0, 4)}`;
+const size = (n) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
+const pages = (f) => [f.found.pages && `${f.found.pages} page${f.found.pages === 1 ? '' : 's'}`, size(f.size)].filter(Boolean).join(', ');
 const money = (c) => (c < 0 ? `-${crm.money(-c)}` : crm.money(c));
 
 const STYLE = `
@@ -25,12 +27,15 @@ const STYLE = `
   .facts { color: var(--muted); font-size: 16px; margin-bottom: 24px; }
   .lines { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   .lines td, .lines th { padding: 14px 0; border-top: 1px solid var(--light); vertical-align: top; text-align: left; font-weight: 500; }
-  .lines tr:first-child td { border-top: 0; }
+  .lines tr:first-child:not(.sum) td { border-top: 0; }
   .lines td:first-child { white-space: pre-line; overflow-wrap: anywhere; padding-right: 20px; }
   .lines td:last-child { text-align: right; white-space: nowrap; }
   .lines .sum th, .lines .sum td { border-top: 0; padding: 4px 0; color: var(--muted); }
   .lines .sum--first th, .lines .sum--first td { border-top: 2px solid var(--text); padding-top: 14px; }
   .lines .total th, .lines .total td { color: var(--text); font-weight: 700; font-size: 1.3rem; }
+  .about { white-space: pre-line; overflow-wrap: anywhere; }
+  .pdf { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 20px 0 8px; }
+  .pdf small { color: var(--muted); font-size: 14px; }
   .notes { white-space: pre-line; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--light); overflow-wrap: anywhere; }
   .band { border-radius: 10px; padding: 16px 20px; margin-bottom: 20px; background: #e4efe1; color: #1a3d18; font-weight: 600; }
   .band--warn { background: #fdf1e0; color: #5c3206; }
@@ -90,8 +95,10 @@ function quotePage(q, lead, settings, { owner, error, typed = {} }) {
 <section class="sheet">
   <h1>Quote ${quotes.number(q)}</h1>
   <p class="facts">${facts}</p>
+  ${q.file ? `<div class="about">${esc(q.summary)}</div>
+  <div class="pdf"><a class="btn btn--quiet" href="/quote/${q.token}/pdf/" target="_blank" rel="noopener">Open the full quote (PDF)</a><small>${pages(q.file)}</small></div>` : ''}
   <table class="lines">
-    ${q.items.map(row).join('\n    ')}
+    ${q.file ? '' : q.items.map(row).join('\n    ')}
     ${q.gst ? sum('Subtotal', q.subtotal_cents, 'sum--first') + sum(gstLabel, q.gst_cents, '') : ''}
     ${sum('Total', q.total_cents, `total${q.gst ? '' : ' sum--first'}`)}
   </table>
@@ -105,7 +112,7 @@ ${open || q.status === 'draft' ? `<section class="sheet accept">
     <label>Days that work for you <small>Optional. We'll confirm the date with you.</small><textarea name="note" maxlength="1000">${esc(typed.note || '')}</textarea></label>
     <button class="btn btn--green" type="submit">Accept quote for ${money(q.total_cents)}</button>
   </fieldset></form>
-  <p style="margin:14px 0 0;font-size:14px;color:var(--muted);">You won't be charged now. By accepting, you're giving TCR the go-ahead for the work and price above.</p>
+  <p style="margin:14px 0 0;font-size:14px;color:var(--muted);">You won't be charged now. By accepting, you're giving TCR the go-ahead for ${q.file ? 'the work, price and terms in the quote PDF' : 'the work and price above'}.</p>
 </section>
 <details class="sheet no"><summary>Not going ahead, or want something changed?</summary>
   <p style="margin-top:14px;">For changes, call or text ${esc(settings.phone)} and we'll send you a new version. If you've decided against it, let us know here.</p>
@@ -135,6 +142,17 @@ module.exports = async (req, res) => {
     if (q.status === 'draft' && !owner) return missing();
     if (q.status === 'replaced') return res.status(410).send(problem('There is a newer version of this quote', `We sent you an updated quote that replaces this one. Can't find it? Call or text ${settings.phone}.`, settings));
     if (q.status === 'withdrawn') return res.status(410).send(problem('This quote is no longer open', `Call or text ${settings.phone} and we'll sort out a new one for you.`, settings));
+
+    if ((req.query || {}).pdf) {
+      if (!q.file_id) return missing();
+      const file = await quotes.fileData(q.file_id);
+      // The page's strict rules would stop some browsers' own PDF viewers.
+      res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', `inline; filename="${file.name}"`);
+      return res.status(200).send(file.data);
+    }
 
     const lead = await crm.getLead(q.lead_id);
     if (req.method !== 'POST') {

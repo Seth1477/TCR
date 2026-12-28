@@ -224,6 +224,61 @@ async function copy(text, done) {
   try { await navigator.clipboard.writeText(text); toast(done); } catch { prompt('Copy this link:', text); }
 }
 
+// ---- quote PDFs
+const MAX_PDF = 4 * 1024 * 1024;
+const fileSize = (n) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
+let dropped = null; // a PDF dropped on the lead's page, on its way to the quote editor
+
+async function uploadPdf(file, leadId) {
+  if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new Error("That isn't a PDF. Save the quote as a PDF and try again.");
+  if (file.size > MAX_PDF) throw new Error(`That PDF is ${fileSize(file.size)} and the limit is 4 MB. Ask Claude to make the photos in it smaller.`);
+  let res;
+  try {
+    res = await fetch(`/api/upload/?${new URLSearchParams({ lead: leadId, name: file.name })}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-TCR-Admin': '1' }, body: file });
+  } catch { throw new Error("The PDF didn't upload. Check your connection and try again."); }
+  const out = await res.json().catch(() => ({ error: "The PDF didn't upload. Try again in a minute." }));
+  if (out.signin) { showSignIn(); throw new SignInNeeded(); }
+  if (!res.ok) throw new Error(out.error);
+  return out;
+}
+
+// A spot to drop a PDF on, or tap to pick one. Missing the box still counts:
+// see the page-wide handler below.
+function dropZone(title, leadId, done) {
+  const label = h('b', {}, title);
+  const note = h('small', { role: 'status' }, 'Drag it here, or tap to choose the file. The price and details are filled in for you.');
+  const input = h('input', { type: 'file', accept: 'application/pdf,.pdf', 'aria-label': title, onchange: () => { if (input.files[0]) take(input.files[0]); input.value = ''; } });
+  const zone = h('label', { class: 'drop' }, input, label, note);
+  let busy = false;
+  const take = async (file) => {
+    if (busy) return;
+    busy = true;
+    zone.classList.add('drop--busy');
+    note.className = '';
+    note.textContent = `Reading ${file.name}…`;
+    try { await done(await uploadPdf(file, leadId)); } catch (e) {
+      if (!(e instanceof SignInNeeded)) { note.className = 'drop__err'; note.textContent = e.message; }
+    } finally { busy = false; zone.classList.remove('drop--busy'); }
+  };
+  zone.take = take;
+  return zone;
+}
+const hasFile = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+const lit = (on) => document.querySelectorAll('.drop').forEach((z) => z.classList.toggle('drop--over', on));
+let dragDepth = 0;
+addEventListener('dragenter', (e) => { if (hasFile(e)) { dragDepth++; lit(true); } });
+addEventListener('dragleave', (e) => { if (hasFile(e) && --dragDepth <= 0) { dragDepth = 0; lit(false); } });
+addEventListener('dragover', (e) => { if (hasFile(e)) e.preventDefault(); });
+addEventListener('drop', (e) => {
+  if (!hasFile(e)) return;
+  e.preventDefault(); // otherwise the browser leaves the page to open the file
+  dragDepth = 0; lit(false);
+  const zone = document.querySelector('.drop');
+  if (!zone || document.querySelector('dialog[open]')) return;
+  if (e.dataTransfer.files.length > 1) return toast('Drop one PDF at a time.');
+  zone.take(e.dataTransfer.files[0]);
+});
+
 function quotesCard(l, quotes, reload) {
   const btn = (label, fn, cls = 'btn btn--plain') => h('button', { class: cls, onclick: act(fn) }, label);
   const open = (q, label) => h('a', { class: 'btn btn--plain', href: `/quote/${q.link.split('/quote/')[1]}`, target: '_blank', rel: 'noopener' }, label);
@@ -238,6 +293,7 @@ function quotesCard(l, quotes, reload) {
     ].filter(Boolean).join(', ');
     return h('li', {}, h('div', { class: 'quote__top' }, h('b', {}, `${q.number}: ${money(q.total_cents)}`), h('span', { class: `tag ${cls}` }, label)),
       h('div', { class: 'small muted' }, facts),
+      q.file && h('div', { class: 'small' }, h('a', { href: `/quote/${q.link.split('/quote/')[1]}pdf/`, target: '_blank', rel: 'noopener' }, q.file.name)),
       q.answer_note && h('p', { class: 'pre' }, `${q.status === 'accepted' ? 'Days that work: ' : 'They said: '}${q.answer_note}`),
       h('div', { class: 'row quote__acts' },
         q.status === 'draft' && [h('a', { class: 'btn', href: `#quote/${q.id}` }, 'Finish and send'), btn('Delete', async () => { if (confirm('Delete this draft?')) { await api('quote_delete', { id: q.id }); await reload(); } }, 'btn btn--bad')],
@@ -249,8 +305,9 @@ function quotesCard(l, quotes, reload) {
         q.status === 'sent' && btn('Withdraw', async () => { if (confirm(`Withdraw quote ${q.number}? The customer's link will stop working.`)) { await api('quote_withdraw', { id: q.id }); toast('Quote withdrawn'); await reload(); } }, 'btn btn--bad')));
   };
   return h('section', { class: 'card' },
-    h('div', { class: 'head' }, h('h2', {}, 'Quotes'), h('a', { class: `btn${quotes.length ? ' btn--plain' : ''}`, href: `#newquote/${l.id}` }, 'New quote')),
-    quotes.length ? h('ul', { class: 'time' }, quotes.map(row)) : h('p', { class: 'muted' }, 'Price the job here and send a link they can accept online.'));
+    h('div', { class: 'head' }, h('h2', {}, 'Quotes'), h('a', { class: 'btn btn--plain', href: `#newquote/${l.id}` }, 'Type a quote instead')),
+    dropZone('Drop a quote PDF here', l.id, (file) => { dropped = { lead: l.id, file }; location.hash = `#newquote/${l.id}`; }),
+    quotes.length > 0 && h('ul', { class: 'time' }, quotes.map(row)));
 }
 
 const acceptDialog = (q, done) => dialog(`Mark ${q.number} as accepted`, 'Mark accepted', [h('p', { class: 'muted' }, 'Use this when they say yes by phone, text or in person.'), h('p', {}, '\u00a0'), field('Days that work for them', 'note', '', {}, 'Optional.')],
@@ -263,6 +320,7 @@ async function quoteEditor(id, leadId) {
   const q = d.quote || { ...d.defaults, items: [{ description: '', amount_cents: null }] };
   const err = h('p', { class: 'err', role: 'alert' });
   const lines = h('div', {});
+  let pdf = q.file ? { id: q.file_id, ...q.file } : null;
   const totals = h('dl', { class: 'sums', 'aria-live': 'polite' });
   const cents = (v) => { const n = Number(String(v).replace(/[$,\s]/g, '')); return Number.isFinite(n) ? Math.round(n * 100) : 0; };
 
@@ -275,12 +333,18 @@ async function quoteEditor(id, leadId) {
     if (focus) row.firstChild.focus();
   };
   const read = (form) => ({
-    id, lead_id: l.id, gst: form.elements.gst.checked, valid_until: form.elements.valid_until.value, notes: form.elements.notes.value,
+    id, lead_id: l.id, ...(pdf && { file_id: pdf.id, summary: form.elements.summary.value, price: form.elements.price.value, ref: form.elements.ref.value }), gst: form.elements.gst.checked, valid_until: form.elements.valid_until.value, notes: form.elements.notes.value,
     items: [...lines.children].map((r) => ({ description: r.querySelector('textarea').value, amount: r.querySelector('input').value })),
   });
   function sum() {
-    const subtotal = [...lines.children].reduce((t, r) => t + cents(r.querySelector('input').value), 0);
-    const gst = form.elements.gst.checked ? Math.round(subtotal * 0.05) : 0;
+    const subtotal = pdf ? cents(form.elements.price.value) : [...lines.children].reduce((t, r) => t + cents(r.querySelector('input').value), 0);
+    const f = pdf && pdf.found;
+    // Same rule as the server: the price on the PDF brings its own GST, to the cent.
+    const same = f && f.total_cents != null && subtotal === f.subtotal_cents && form.elements.gst.checked === f.gst_cents > 0;
+    const gst = same ? f.gst_cents : form.elements.gst.checked ? Math.round(subtotal * 0.05) : 0;
+    const off = f && f.total_cents != null && subtotal + gst !== f.total_cents;
+    match.textContent = off ? `The PDF says ${money(f.total_cents)}.` : f && f.total_cents != null ? 'Matches the PDF.' : '';
+    match.className = off ? 'err' : 'small muted';
     totals.replaceChildren(...[gst && ['Subtotal', subtotal], gst && ['GST (5%)', gst], ['Total', subtotal + gst]].filter(Boolean).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, signed(v))]));
   }
   const save = async () => {
@@ -295,35 +359,81 @@ async function quoteEditor(id, leadId) {
     try { await save(); const { quote } = await api('quote', { id }); const url = `/quote/${quote.link.split('/quote/')[1]}`; if (tab) { tab.opener = null; tab.location = url; } else location.assign(url); } catch (e) { if (tab) tab.close(); throw e; }
   }, err);
 
-  const form = h('form', { onsubmit: act(async () => { await save(); sendDialog(id, l, d.sends_from); }, err) },
-    h('section', { class: 'card' }, h('h2', {}, 'Work and price'), lines,
-      h('button', { class: 'btn btn--plain', type: 'button', onclick: () => addLine({ description: '' }, true) }, 'Add a line'),
-      h('div', { class: 'qtotal' }, check('Add 5% GST', 'gst', q.gst, 'Only if TCR is registered for GST. Set the usual choice in Settings.', { onchange: () => sum() }), totals)),
+  const match = h('p', { class: 'small muted' });
+  const attached = h('section', { class: 'card' });
+  const byHand = h('div', {}, h('h2', {}, 'Work and price'), lines,
+    h('button', { class: 'btn btn--plain', type: 'button', onclick: () => addLine({ description: '' }, true) }, 'Add a line'));
+  const fromPdf = h('div', {}, h('h2', {}, 'Summary and price'),
+    field('Summary', 'summary', q.summary, { rows: 6, maxlength: 2000 }, 'Goes in the email and above the Accept button.'),
+    h('div', { class: 'two' },
+      field('Price before GST', 'price', pdf && q.items[0].amount_cents != null ? (q.items[0].amount_cents / 100).toFixed(2) : '', { inputmode: 'decimal', placeholder: '0.00', oninput: () => sum() }),
+      field('Quote number', 'ref', q.ref, { maxlength: 40 })));
+
+  // Takes a PDF that has just been read and fills in the form from it.
+  const usePdf = (file) => {
+    pdf = file;
+    const f = file.found;
+    const e = form.elements;
+    e.summary.value = f.summary || '';
+    e.price.value = f.subtotal_cents == null ? '' : (f.subtotal_cents / 100).toFixed(2);
+    e.ref.value = f.ref || '';
+    if (f.total_cents != null) e.gst.checked = f.gst_cents > 0;
+    if (f.valid_until) e.valid_until.value = f.valid_until;
+    show();
+    const missing = [f.total_cents == null && 'the price', !f.summary && 'a summary', !f.valid_until && 'a "good until" date'].filter(Boolean);
+    toast(missing.length ? `PDF added. I couldn't find ${missing.join(' or ')}.` : 'PDF added. Check the details below.');
+  };
+  // Shows either the PDF's fields or the typed lines, never both.
+  const show = () => {
+    byHand.hidden = Boolean(pdf);
+    fromPdf.hidden = !pdf;
+    const look = (pdf && pdf.warnings) || [];
+    attached.replaceChildren(h('h2', {}, 'Quote PDF'), pdf
+      ? h('div', { class: 'pdfrow' }, h('div', {}, h('b', {}, pdf.name), h('small', {}, [pdf.found.pages && `${pdf.found.pages} page${pdf.found.pages === 1 ? '' : 's'}`, fileSize(pdf.size)].filter(Boolean).join(', '))),
+        h('button', { class: 'btn btn--plain', type: 'button', onclick: () => { pdf = null; show(); } }, 'Remove'))
+      : '',
+    ...look.map((w) => h('p', { class: 'warnline' }, w)),
+    dropZone(pdf ? 'Drop a different PDF to replace it' : 'Drop a quote PDF here', l.id, usePdf));
+    sum();
+  };
+
+  const form = h('form', { onsubmit: act(async () => { await save(); await sendDialog(id, l, d.sends_from); }, err) },
+    attached,
+    h('section', { class: 'card' }, byHand, fromPdf,
+      h('div', { class: 'qtotal' }, check('Add 5% GST', 'gst', q.gst, 'Only if TCR is registered for GST. Set the usual choice in Settings.', { onchange: () => sum() }), h('div', { class: 'qsums' }, totals, match))),
     h('section', { class: 'card' },
       field('Notes for the customer', 'notes', q.notes, { rows: 4, placeholder: "What's included, what isn't, access, how and when you get paid…" }, 'Optional. Shown under the total.'),
       field('Good until', 'valid_until', q.valid_until, { type: 'date', required: true })),
     err,
     h('div', { class: 'row' }, h('button', { class: 'btn' }, 'Send quote…'), h('button', { class: 'btn btn--plain', type: 'button', onclick: preview }, 'Preview'),
       h('button', { class: 'btn btn--plain', type: 'button', onclick: act(async () => { await save(); toast('Draft saved'); location.hash = `#lead/${l.id}`; }, err) }, 'Save draft')));
-  q.items.forEach((i) => addLine(i));
-  sum();
+  (pdf ? [{ description: '', amount_cents: null }] : q.items).forEach((i) => addLine(i));
+  if (pdf) pdf.warnings = q.warnings;
+  show();
   frame('leads', h('p', {}, h('a', { href: `#lead/${l.id}` }, `Back to ${nameOf(l)}`)),
     h('div', { class: 'head' }, h('div', {}, h('h1', {}, d.quote ? `Quote ${d.quote.number}` : 'New quote'), h('p', { class: 'muted' }, [nameOf(l), l.service, l.address, l.city].filter(Boolean).join(' · ')))), form);
+  if (dropped && dropped.lead === l.id && !id) usePdf(dropped.file);
+  dropped = null;
 }
 
-function sendDialog(id, l, from) {
+async function sendDialog(id, l, from) {
+  const { quote: q } = await api('quote', { id });
+  const checked = q.warnings.length > 0;
+  // Anything that doesn't add up has to be ticked off before the quote can go out.
+  const look = checked && h('div', { class: 'lookfirst' }, h('b', {}, 'Check this first'), q.warnings.map((w) => h('p', {}, w)), check("I've checked, send it anyway", 'checked', false, null, { required: true }));
   const back = (msg) => { toast(msg); location.hash = `#lead/${l.id}`; };
-  const byText = async () => { await api('quote_send', { id, email: false }); back(l.phone ? 'Ready. Tap Text to send the link.' : 'Ready. Copy the link to send it.'); };
+  const byText = async () => { await api('quote_send', { id, email: false, checked }); back(l.phone ? 'Ready. Tap Text to send the link.' : 'Ready. Copy the link to send it.'); };
   if (!l.email) {
-    return dialog('Send this quote', 'Get the link', [h('p', {}, 'This lead has no email address. You can text them the link from your phone.'), h('p', {}, '\u00a0'), h('p', { class: 'muted' }, 'Once the link is live the quote is locked. To change it, make a new version.'), h('p', {}, '\u00a0')], byText);
+    return dialog('Send this quote', 'Get the link', [look, h('p', {}, 'This lead has no email address. You can text them the link from your phone.'), h('p', {}, '\u00a0'), h('p', { class: 'muted' }, 'Once the link is live the quote is locked. To change it, make a new version.'), h('p', {}, '\u00a0')], byText);
   }
   dialog('Send this quote', 'Send', [
-    h('label', { class: 'check' }, h('input', { type: 'radio', name: 'how', value: 'email', checked: true }), h('span', {}, `Email it to ${l.email}`, h('small', {}, `Comes from ${from || 'the TCR inbox'}. You can text the link as well.`))),
+    look,
+    h('label', { class: 'check' }, h('input', { type: 'radio', name: 'how', value: 'email', checked: true }), h('span', {}, `Email it to ${l.email}`, h('small', {}, `Comes from ${from || 'the TCR inbox'}${q.file ? ', with the summary and the PDF attached' : ''}. You can text the link as well.`))),
     h('label', { class: 'check' }, h('input', { type: 'radio', name: 'how', value: 'text' }), h('span', {}, "Don't email, just give me the link", h('small', {}, 'To text it or send it yourself.'))),
     h('p', { class: 'muted' }, 'Once sent, the quote is locked. To change it, make a new version.'), h('p', {}, '\u00a0'),
   ], async (form) => {
     if (data(form).how === 'text') return byText();
-    await api('quote_send', { id, email: true });
+    await api('quote_send', { id, email: true, checked });
     back(`Quote emailed to ${l.email}`);
   });
 }
@@ -387,7 +497,7 @@ async function messages() {
             s.days > 0 && field('Days after entering this stage', 'days', String(s.days), { type: 'number', min: 1, max: 365, required: true }),
             field(s.type === 'task' ? 'Reminder' : 'Subject', 'subject', s.subject, { required: true }),
             field(s.type === 'task' ? 'Text message to send from your phone' : 'Message', 'body', s.body, { rows: 8, required: true }, 'Words in {brackets} are filled in for each customer. A line is left out if there is nothing to fill in.'),
-            h('p', { class: 'small muted' }, 'You can use {first_name}, {service}, {city}, {address}, {amount}, {job_date}, {job_window}, {phone}, {quote_link}, {quote_total}, {valid_until}, {review_link} and {sign_off}.'),
+            h('p', { class: 'small muted' }, 'You can use {first_name}, {service}, {city}, {address}, {amount}, {job_date}, {job_window}, {phone}, {quote_link}, {quote_total}, {quote_summary}, {quote_pdf}, {valid_until}, {review_link} and {sign_off}.'),
             h('p', {}, '\u00a0'),
             h('div', { class: 'row' }, h('button', { class: 'btn' }, 'Save'),
               s.type !== 'task' && h('button', { class: 'btn btn--plain', type: 'button', onclick: act(async () => { const { to } = await api('step_test', { key: s.key }); toast(`Sent to ${to}`); }, err) }, 'Send me the saved version'),

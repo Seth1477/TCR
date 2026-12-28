@@ -18,7 +18,7 @@ function raw(text, params) {
   return pool.query(text, params);
 }
 
-const SCHEMA_VERSION = 2; // raise this whenever something is added to SCHEMA
+const SCHEMA_VERSION = 3; // raise this whenever something is added to SCHEMA
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value JSONB NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS leads (
@@ -111,6 +111,20 @@ const SCHEMA = [
     answer_note TEXT NOT NULL DEFAULT ''
   )`,
   `CREATE INDEX IF NOT EXISTS quotes_lead ON quotes (lead_id)`,
+  // Quote PDFs. A file is never changed after it is stored; a new PDF is a new row.
+  `CREATE TABLE IF NOT EXISTS quote_files (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    data BYTEA NOT NULL,
+    found JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS quote_files_lead ON quote_files (lead_id)`,
+  `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS file_id INTEGER REFERENCES quote_files(id)`,
+  `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS ref TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS summary TEXT NOT NULL DEFAULT ''`,
   `CREATE TABLE IF NOT EXISTS login_codes (
     id TEXT PRIMARY KEY,
     code_hash TEXT NOT NULL,

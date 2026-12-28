@@ -114,6 +114,8 @@ function variables(lead, settings, quote) {
     quote_link: quote ? quoteLink(quote) : '',
     quote_total: quote ? `${money(quote.total_cents)}${quote.gst ? ' (GST included)' : ''}` : '',
     valid_until: quote ? time.longDate(quote.valid_until) : '',
+    quote_summary: (quote && quote.summary) || '',
+    quote_pdf: quote && quote.file_id ? 'The full quote is attached as a PDF.' : '',
     job_date: lead.job_date ? time.longDate(lead.job_date) : '',
     job_window: lead.job_window,
     phone: settings.phone,

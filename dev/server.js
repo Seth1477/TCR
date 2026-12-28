@@ -13,18 +13,19 @@ const adminHeaders = require('../vercel.json').headers[0].headers;
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://localhost');
-  const quote = /^\/quote\/([^/]+)\/$/.exec(u.pathname); // same as "rewrites" in vercel.json
-  if (quote) { u.pathname = '/api/quote'; u.searchParams.set('t', quote[1]); }
+  const quote = /^\/quote\/([^/]+)\/(pdf\/)?$/.exec(u.pathname); // same as "rewrites" in vercel.json
+  if (quote) { u.pathname = '/api/quote'; u.searchParams.set('t', quote[1]); if (quote[2]) u.searchParams.set('pdf', '1'); }
   const api = /^\/api\/([a-z]+)\/?$/.exec(u.pathname);
   if (api && fs.existsSync(path.join(root, 'api', `${api[1]}.js`))) {
-    let raw = '';
-    for await (const c of req) raw += c;
+    const parts = [];
+    for await (const c of req) parts.push(c);
+    const raw = Buffer.concat(parts);
     let body = {};
-    try { body = /json/.test(req.headers['content-type'] || '') ? JSON.parse(raw || '{}') : Object.fromEntries(new URLSearchParams(raw)); } catch { /* bad body */ }
+    try { body = /octet-stream/.test(req.headers['content-type'] || '') ? raw : /json/.test(req.headers['content-type'] || '') ? JSON.parse(String(raw) || '{}') : Object.fromEntries(new URLSearchParams(String(raw))); } catch { /* bad body */ }
     const before = outbox.length;
     const out = await call(require(`../api/${api[1]}`), { method: req.method, body, headers: req.headers, query: Object.fromEntries(u.searchParams) });
-    for (const m of outbox.slice(before)) console.log(`[mail] to ${m.to}: ${m.subject}`);
-    const isText = typeof out.body === 'string';
+    for (const m of outbox.slice(before)) console.log(`[mail] to ${m.to}: ${m.subject}${(m.attachments || []).map((a) => ` [${a.filename}, ${a.content.length} bytes]`).join('')}`);
+    const isText = typeof out.body === 'string' || Buffer.isBuffer(out.body);
     res.writeHead(out.status, { 'content-type': 'application/json', ...out.headers });
     return res.end(isText ? out.body : JSON.stringify(out.body));
   }

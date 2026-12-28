@@ -74,10 +74,14 @@ If you'd still like a price, reply here or call {phone} and we'll pick it right 
 
 Here's your quote for your {service} project.
 
+{quote_summary}
+
 Total: {quote_total}
 Good until: {valid_until}
 
-See the details and accept it online: {quote_link}
+{quote_pdf}
+
+Accept it online here: {quote_link}
 
 Questions, or want something changed? Reply to this email or call {phone}.
 

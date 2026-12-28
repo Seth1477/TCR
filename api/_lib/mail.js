@@ -38,7 +38,7 @@ const shell = (inner, footer) => `<div style="background:#f0f0f0;padding:24px 12
 </div>`;
 
 // A quote the customer asked for, sent by you pressing Send.
-function sendQuote({ to, subject, text, settings }) {
+function sendQuote({ to, subject, text, settings, file }) {
   const id = ['TCR Brush and Concrete Removal', settings.mailing_address, settings.phone].filter(Boolean).join(' · ');
   return send({
     from: { name: settings.sender_name, address: ownerEmail() },
@@ -47,6 +47,7 @@ function sendQuote({ to, subject, text, settings }) {
     subject,
     text: `${text}\n\n--\n${id}`,
     html: shell(toHtml(text), esc(id)),
+    ...(file && { attachments: [{ filename: file.name, content: file.data, contentType: 'application/pdf' }] }),
   });
 }
 
