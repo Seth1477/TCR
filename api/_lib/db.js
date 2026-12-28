@@ -18,7 +18,7 @@ function raw(text, params) {
   return pool.query(text, params);
 }
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2; // raise this whenever something is added to SCHEMA
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value JSONB NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS leads (
@@ -87,6 +87,30 @@ const SCHEMA = [
     done_at TIMESTAMPTZ,
     UNIQUE (lead_id, dedupe)
   )`,
+  // A quote never changes once it has been sent, so what the customer accepts is
+  // exactly what they saw. Changes go out as a new version (replaces_id).
+  `CREATE TABLE IF NOT EXISTS quotes (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'draft',
+    items JSONB NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    gst BOOLEAN NOT NULL DEFAULT FALSE,
+    subtotal_cents INTEGER NOT NULL,
+    gst_cents INTEGER NOT NULL,
+    total_cents INTEGER NOT NULL,
+    valid_until DATE NOT NULL,
+    replaces_id INTEGER REFERENCES quotes(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL,
+    sent_at TIMESTAMPTZ,
+    opened_at TIMESTAMPTZ,
+    answered_at TIMESTAMPTZ,
+    answered_name TEXT NOT NULL DEFAULT '',
+    answer_note TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE INDEX IF NOT EXISTS quotes_lead ON quotes (lead_id)`,
   `CREATE TABLE IF NOT EXISTS login_codes (
     id TEXT PRIMARY KEY,
     code_hash TEXT NOT NULL,

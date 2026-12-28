@@ -13,6 +13,8 @@ const adminHeaders = require('../vercel.json').headers[0].headers;
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://localhost');
+  const quote = /^\/quote\/([^/]+)\/$/.exec(u.pathname); // same as "rewrites" in vercel.json
+  if (quote) { u.pathname = '/api/quote'; u.searchParams.set('t', quote[1]); }
   const api = /^\/api\/([a-z]+)\/?$/.exec(u.pathname);
   if (api && fs.existsSync(path.join(root, 'api', `${api[1]}.js`))) {
     let raw = '';

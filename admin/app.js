@@ -118,7 +118,7 @@ async function today() {
     h('div', { class: 'head' }, h('h1', {}, new Date(`${o.today}T12:00:00`).toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }))),
     !o.automation_enabled && emailsOff(),
     o.failed.length > 0 && h('div', { class: 'note note--bad' }, h('span', {}, `${o.failed.length} ${o.failed.length === 1 ? 'email' : 'emails'} didn't go out this week: `, o.failed.slice(0, 5).map((f, i) => [i ? ', ' : '', h('a', { href: `#lead/${f.lead_id}` }, nameOf(f))]))),
-    h('div', { class: 'counts' }, count('new', 'New'), count('contacted', 'Contacted'), count('quoted', 'Quotes out'), count('booked', 'Booked')),
+    h('div', { class: 'counts' }, count('new', 'New'), count('contacted', 'Contacted'), count('quoted', 'Quotes out'), count('accepted', 'Accepted'), count('booked', 'Booked')),
     h('section', { class: 'card' }, h('h2', {}, 'Call or text'),
       o.tasks.length ? h('ul', { class: 'list' }, o.tasks.map((t) => h('li', {},
         h('div', { class: 'list__main' }, h('a', { href: `#lead/${t.lead_id}` }, t.title),
@@ -180,6 +180,7 @@ async function lead(id) {
       l.stage === 'lost' && l.lost_reason && h('p', { class: 'pre' }, `\nWhy: ${l.lost_reason}`)),
     h('div', { class: 'cols' },
       h('div', {},
+        quotesCard(l, d.quotes, reload),
         h('section', { class: 'card' }, h('h2', {}, 'Add a note'),
           h('form', { onsubmit: act(async (e) => { await api('note', { id, ...data(e.target) }); await reload(); }) },
             h('label', { class: 'f' }, h('textarea', { name: 'body', required: true, 'aria-label': 'Note', placeholder: 'What was said, gate codes, access, price talked about…' })), h('button', { class: 'btn' }, 'Save note'))),
@@ -207,12 +208,124 @@ async function lead(id) {
 }
 
 function eventRow(e) {
-  const title = { inquiry: e.data && e.data.repeat ? 'Sent the form again' : 'First contact', note: 'Note', stage: '', task: '' }[e.kind];
+  const title = { inquiry: e.data && e.data.repeat ? 'Sent the form again' : 'First contact', note: 'Note', stage: '', task: '', quote: '' }[e.kind];
   return h('li', {}, h('time', {}, when(e.at)), title && h('b', {}, title), h('div', { class: 'pre' }, e.body || (e.kind === 'inquiry' ? 'No message left.' : '')));
 }
 function messageRow(m) {
   if (m.status === 'skipped') return h('li', { class: 'muted' }, h('time', {}, when(m.at)), `Not sent: ${m.subject}. ${m.note}.`);
   return h('li', {}, h('time', {}, when(m.at)), h('details', {}, h('summary', {}, `Email: ${m.subject} `, m.status !== 'sent' && h('span', { class: `tag ${m.status === 'failed' ? 'tag--bad' : ''}` }, m.status === 'failed' ? 'Failed' : 'Sending')), m.note && h('p', { class: 'small' }, m.note), h('div', { class: 'pre' }, m.body)));
+}
+
+// ------------------------------------------------------------ quotes
+const QUOTE_TAGS = { draft: ['Draft', 'tag--warn'], sent: ['Waiting for an answer', ''], accepted: ['Accepted', 'tag--good'], declined: ['Declined', 'tag--bad'], withdrawn: ['Withdrawn', 'tag--off'], replaced: ['Replaced by a newer version', 'tag--off'] };
+const signed = (cents) => (cents < 0 ? `-${money(-cents)}` : money(cents));
+
+async function copy(text, done) {
+  try { await navigator.clipboard.writeText(text); toast(done); } catch { prompt('Copy this link:', text); }
+}
+
+function quotesCard(l, quotes, reload) {
+  const btn = (label, fn, cls = 'btn btn--plain') => h('button', { class: cls, onclick: act(fn) }, label);
+  const open = (q, label) => h('a', { class: 'btn btn--plain', href: `/quote/${q.link.split('/quote/')[1]}`, target: '_blank', rel: 'noopener' }, label);
+  const row = (q) => {
+    const [label, cls] = q.expired ? ['Expired', 'tag--warn'] : QUOTE_TAGS[q.status];
+    const live = q.status === 'sent' && !q.expired;
+    const facts = [
+      q.sent_at ? `Sent ${when(q.sent_at)}` : 'Not sent yet',
+      live && (q.opened_at ? `link opened ${when(q.opened_at)}` : 'link not opened yet'),
+      ['draft', 'sent'].includes(q.status) && `good until ${day(q.valid_until)}`,
+      q.answered_at && `answered ${when(q.answered_at)}`,
+    ].filter(Boolean).join(', ');
+    return h('li', {}, h('div', { class: 'quote__top' }, h('b', {}, `${q.number}: ${money(q.total_cents)}`), h('span', { class: `tag ${cls}` }, label)),
+      h('div', { class: 'small muted' }, facts),
+      q.answer_note && h('p', { class: 'pre' }, `${q.status === 'accepted' ? 'Days that work: ' : 'They said: '}${q.answer_note}`),
+      h('div', { class: 'row quote__acts' },
+        q.status === 'draft' && [h('a', { class: 'btn', href: `#quote/${q.id}` }, 'Finish and send'), btn('Delete', async () => { if (confirm('Delete this draft?')) { await api('quote_delete', { id: q.id }); await reload(); } }, 'btn btn--bad')],
+        live && [btn('Copy link', () => copy(q.link, 'Link copied')), textBtn(l.phone, q.text), btn('They said yes', () => acceptDialog(q, reload))],
+        q.status !== 'draft' && [
+          ['sent', 'accepted', 'declined'].includes(q.status) && open(q, 'View'),
+          q.status !== 'replaced' && btn('New version', async () => { const { id } = await api('quote_revise', { id: q.id }); location.hash = `#quote/${id}`; }),
+        ],
+        q.status === 'sent' && btn('Withdraw', async () => { if (confirm(`Withdraw quote ${q.number}? The customer's link will stop working.`)) { await api('quote_withdraw', { id: q.id }); toast('Quote withdrawn'); await reload(); } }, 'btn btn--bad')));
+  };
+  return h('section', { class: 'card' },
+    h('div', { class: 'head' }, h('h2', {}, 'Quotes'), h('a', { class: `btn${quotes.length ? ' btn--plain' : ''}`, href: `#newquote/${l.id}` }, 'New quote')),
+    quotes.length ? h('ul', { class: 'time' }, quotes.map(row)) : h('p', { class: 'muted' }, 'Price the job here and send a link they can accept online.'));
+}
+
+const acceptDialog = (q, done) => dialog(`Mark ${q.number} as accepted`, 'Mark accepted', [h('p', { class: 'muted' }, 'Use this when they say yes by phone, text or in person.'), h('p', {}, '\u00a0'), field('Days that work for them', 'note', '', {}, 'Optional.')],
+  async (form) => { await api('quote_accepted', { id: q.id, ...data(form) }); toast('Quote accepted'); await done(); });
+
+async function quoteEditor(id, leadId) {
+  const d = await api('quote', id ? { id } : { lead_id: leadId });
+  const l = d.lead;
+  if (d.quote && d.quote.status !== 'draft') { location.replace(`#lead/${l.id}`); return; }
+  const q = d.quote || { ...d.defaults, items: [{ description: '', amount_cents: null }] };
+  const err = h('p', { class: 'err', role: 'alert' });
+  const lines = h('div', {});
+  const totals = h('dl', { class: 'sums', 'aria-live': 'polite' });
+  const cents = (v) => { const n = Number(String(v).replace(/[$,\s]/g, '')); return Number.isFinite(n) ? Math.round(n * 100) : 0; };
+
+  const addLine = (item, focus) => {
+    const row = h('div', { class: 'qline' },
+      h('textarea', { rows: 2, maxlength: 400, 'aria-label': 'Description', placeholder: 'Remove dead spruce beside garage, haul away', value: item.description }),
+      h('input', { inputmode: 'decimal', 'aria-label': 'Price', placeholder: '0.00', value: item.amount_cents == null ? '' : (item.amount_cents / 100).toFixed(2), oninput: sum }),
+      h('button', { class: 'btn btn--plain', type: 'button', 'aria-label': 'Remove this line', onclick: () => { row.remove(); if (!lines.children.length) addLine({ description: '' }); sum(); } }, 'Remove'));
+    lines.append(row);
+    if (focus) row.firstChild.focus();
+  };
+  const read = (form) => ({
+    id, lead_id: l.id, gst: form.elements.gst.checked, valid_until: form.elements.valid_until.value, notes: form.elements.notes.value,
+    items: [...lines.children].map((r) => ({ description: r.querySelector('textarea').value, amount: r.querySelector('input').value })),
+  });
+  function sum() {
+    const subtotal = [...lines.children].reduce((t, r) => t + cents(r.querySelector('input').value), 0);
+    const gst = form.elements.gst.checked ? Math.round(subtotal * 0.05) : 0;
+    totals.replaceChildren(...[gst && ['Subtotal', subtotal], gst && ['GST (5%)', gst], ['Total', subtotal + gst]].filter(Boolean).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, signed(v))]));
+  }
+  const save = async () => {
+    const out = await api('quote_save', read(form));
+    if (!id) { id = out.id; history.replaceState(null, '', `#quote/${id}`); }
+  };
+  // A new tab has to open during the tap itself or phones block it, so it opens
+  // blank and is pointed at the preview once the draft is saved. If the browser
+  // blocks new tabs altogether, the preview opens in this one.
+  const preview = act(async () => {
+    const tab = window.open('', '_blank');
+    try { await save(); const { quote } = await api('quote', { id }); const url = `/quote/${quote.link.split('/quote/')[1]}`; if (tab) { tab.opener = null; tab.location = url; } else location.assign(url); } catch (e) { if (tab) tab.close(); throw e; }
+  }, err);
+
+  const form = h('form', { onsubmit: act(async () => { await save(); sendDialog(id, l, d.sends_from); }, err) },
+    h('section', { class: 'card' }, h('h2', {}, 'Work and price'), lines,
+      h('button', { class: 'btn btn--plain', type: 'button', onclick: () => addLine({ description: '' }, true) }, 'Add a line'),
+      h('div', { class: 'qtotal' }, check('Add 5% GST', 'gst', q.gst, 'Only if TCR is registered for GST. Set the usual choice in Settings.', { onchange: () => sum() }), totals)),
+    h('section', { class: 'card' },
+      field('Notes for the customer', 'notes', q.notes, { rows: 4, placeholder: "What's included, what isn't, access, how and when you get paid…" }, 'Optional. Shown under the total.'),
+      field('Good until', 'valid_until', q.valid_until, { type: 'date', required: true })),
+    err,
+    h('div', { class: 'row' }, h('button', { class: 'btn' }, 'Send quote…'), h('button', { class: 'btn btn--plain', type: 'button', onclick: preview }, 'Preview'),
+      h('button', { class: 'btn btn--plain', type: 'button', onclick: act(async () => { await save(); toast('Draft saved'); location.hash = `#lead/${l.id}`; }, err) }, 'Save draft')));
+  q.items.forEach((i) => addLine(i));
+  sum();
+  frame('leads', h('p', {}, h('a', { href: `#lead/${l.id}` }, `Back to ${nameOf(l)}`)),
+    h('div', { class: 'head' }, h('div', {}, h('h1', {}, d.quote ? `Quote ${d.quote.number}` : 'New quote'), h('p', { class: 'muted' }, [nameOf(l), l.service, l.address, l.city].filter(Boolean).join(' · ')))), form);
+}
+
+function sendDialog(id, l, from) {
+  const back = (msg) => { toast(msg); location.hash = `#lead/${l.id}`; };
+  const byText = async () => { await api('quote_send', { id, email: false }); back(l.phone ? 'Ready. Tap Text to send the link.' : 'Ready. Copy the link to send it.'); };
+  if (!l.email) {
+    return dialog('Send this quote', 'Get the link', [h('p', {}, 'This lead has no email address. You can text them the link from your phone.'), h('p', {}, '\u00a0'), h('p', { class: 'muted' }, 'Once the link is live the quote is locked. To change it, make a new version.'), h('p', {}, '\u00a0')], byText);
+  }
+  dialog('Send this quote', 'Send', [
+    h('label', { class: 'check' }, h('input', { type: 'radio', name: 'how', value: 'email', checked: true }), h('span', {}, `Email it to ${l.email}`, h('small', {}, `Comes from ${from || 'the TCR inbox'}. You can text the link as well.`))),
+    h('label', { class: 'check' }, h('input', { type: 'radio', name: 'how', value: 'text' }), h('span', {}, "Don't email, just give me the link", h('small', {}, 'To text it or send it yourself.'))),
+    h('p', { class: 'muted' }, 'Once sent, the quote is locked. To change it, make a new version.'), h('p', {}, '\u00a0'),
+  ], async (form) => {
+    if (data(form).how === 'text') return byText();
+    await api('quote_send', { id, email: true });
+    back(`Quote emailed to ${l.email}`);
+  });
 }
 
 // ------------------------------------------------------------ dialogs
@@ -230,7 +343,7 @@ function moveDialog(l, stage, blocked, done) {
   const same = stage === l.stage;
   if (same && stage !== 'booked') return;
   const emailName = state.meta.first_emails[stage];
-  const amount = ['quoted', 'booked', 'completed'].includes(stage) && field('Amount', 'amount', l.amount_cents == null ? '' : (l.amount_cents / 100).toFixed(2), { inputmode: 'decimal', placeholder: '1850' }, 'Optional. Only you see this.');
+  const amount = ['quoted', 'accepted', 'booked', 'completed'].includes(stage) && field('Amount', 'amount', l.amount_cents == null ? '' : (l.amount_cents / 100).toFixed(2), { inputmode: 'decimal', placeholder: '1850' }, 'Optional. Only you see this.');
   const extra = stage === 'booked' ? [h('div', { class: 'two' }, field('Job date', 'job_date', l.job_date, { type: 'date', required: true }), field('Arrival window', 'job_window', l.job_window, { placeholder: '8 to 10 am' })), amount]
     : stage === 'lost' ? field('Why did we lose it?', 'lost_reason', '', { placeholder: 'Price, timing, went with someone else…' }) : amount;
   const send = emailName && (blocked ? h('p', { class: 'small muted pre' }, `The "${emailName}" email won't go out: ${blocked.charAt(0).toLowerCase()}${blocked.slice(1)}.\n\n`) : check(`Email them now: "${emailName}"`, 'notify', true));
@@ -260,24 +373,24 @@ const addLead = () => dialog('Add a lead', 'Add lead', [
 // ------------------------------------------------------------ messages
 async function messages() {
   const { settings, steps } = await api('settings');
-  const intro = { new: 'When a request comes in', contacted: "You've been in touch, no quote yet", quoted: 'Waiting on their answer', booked: 'Job is on the calendar', completed: 'Job is done', quiet: 'They stopped answering' };
-  const timing = (s) => (s.from === 'job' ? 'The day before the job' : s.days === 0 ? 'Right away' : `Day ${s.days}`);
+  const intro = { new: 'When a request comes in', contacted: "You've been in touch, no quote yet", quoted: 'Waiting on their answer', accepted: 'They said yes, no date yet', booked: 'Job is on the calendar', completed: 'Job is done', quiet: 'They stopped answering' };
+  const timing = (s) => (s.type === 'quote' ? 'When you send a quote' : s.from === 'job' ? 'The day before the job' : s.days === 0 ? 'Right away' : `Day ${s.days}`);
   frame('messages', h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Messages'), h('p', { class: 'muted' }, 'What happens by itself at each stage. Days are counted from when the lead entered the stage.'))),
     !settings.automation_enabled && emailsOff(),
     state.meta.stages.filter((g) => steps.some((s) => s.stage === g.key)).map((g) => h('section', { class: 'card' }, h('h2', {}, g.label), h('p', { class: 'muted small' }, intro[g.key]),
       steps.filter((s) => s.stage === g.key).map((s) => {
         const err = h('p', { class: 'err' });
         const save = (step, msg) => act(async () => { await api('settings_save', { patch: { step } }); toast(msg); await messages(); }, err);
-        return h('details', { class: 'step', 'data-type': s.type }, h('summary', {}, h('span', { class: 'muted' }, timing(s)), h('span', {}, s.label), h('span', { class: `tag${s.enabled ? '' : ' tag--warn'}` }, s.enabled ? (s.type === 'task' ? 'Reminder for you' : 'Email') : 'Off')),
+        return h('details', { class: 'step', 'data-type': s.type }, h('summary', {}, h('span', { class: 'muted' }, timing(s)), h('span', {}, s.label), h('span', { class: `tag${s.enabled ? '' : ' tag--warn'}` }, s.enabled ? ({ task: 'Reminder for you', quote: 'You press Send', email: 'Email' })[s.type] : 'Off')),
           h('form', { onsubmit: (e) => { e.preventDefault(); const f = data(e.target); return save({ key: s.key, enabled: Boolean(f.enabled), days: Number(f.days || s.days), subject: f.subject, body: f.body }, 'Message saved')(e); } }, err,
-            check(s.type === 'task' ? 'Remind me' : 'Send this email', 'enabled', s.enabled),
+            s.type === 'quote' ? h('input', { type: 'hidden', name: 'enabled', value: 'on' }) : check(s.type === 'task' ? 'Remind me' : 'Send this email', 'enabled', s.enabled),
             s.days > 0 && field('Days after entering this stage', 'days', String(s.days), { type: 'number', min: 1, max: 365, required: true }),
             field(s.type === 'task' ? 'Reminder' : 'Subject', 'subject', s.subject, { required: true }),
             field(s.type === 'task' ? 'Text message to send from your phone' : 'Message', 'body', s.body, { rows: 8, required: true }, 'Words in {brackets} are filled in for each customer. A line is left out if there is nothing to fill in.'),
-            h('p', { class: 'small muted' }, 'You can use {first_name}, {service}, {city}, {address}, {amount}, {job_date}, {job_window}, {phone}, {review_link} and {sign_off}.'),
+            h('p', { class: 'small muted' }, 'You can use {first_name}, {service}, {city}, {address}, {amount}, {job_date}, {job_window}, {phone}, {quote_link}, {quote_total}, {valid_until}, {review_link} and {sign_off}.'),
             h('p', {}, '\u00a0'),
             h('div', { class: 'row' }, h('button', { class: 'btn' }, 'Save'),
-              s.type === 'email' && h('button', { class: 'btn btn--plain', type: 'button', onclick: act(async () => { const { to } = await api('step_test', { key: s.key }); toast(`Sent to ${to}`); }, err) }, 'Send me the saved version'),
+              s.type !== 'task' && h('button', { class: 'btn btn--plain', type: 'button', onclick: act(async () => { const { to } = await api('step_test', { key: s.key }); toast(`Sent to ${to}`); }, err) }, 'Send me the saved version'),
               s.changed && h('button', { class: 'link', type: 'button', onclick: save({ key: s.key, reset: true }, 'Back to the original') }, 'Use the original wording'))));
       }))));
 }
@@ -289,7 +402,7 @@ async function settings() {
   frame('settings', h('div', { class: 'head' }, h('h1', {}, 'Settings')),
     h('section', { class: 'card' }, h('form', { class: 'step', onsubmit: act(async (e) => {
       const f = data(e.target);
-      await api('settings_save', { patch: { ...f, automation_enabled: Boolean(f.automation_enabled), digest_enabled: Boolean(f.digest_enabled) } });
+      await api('settings_save', { patch: { ...f, automation_enabled: Boolean(f.automation_enabled), digest_enabled: Boolean(f.digest_enabled), gst_default: Boolean(f.gst_default) } });
       toast('Settings saved'); await settings();
     }, err) }, err,
     check('Send automatic emails to customers', 'automation_enabled', s.automation_enabled, `They come from ${sends_from || 'the TCR inbox'}. Read through Messages before you turn this on.`),
@@ -297,6 +410,11 @@ async function settings() {
     field('Mailing address', 'mailing_address', s.mailing_address, { autocomplete: 'street-address' }, "Shown at the bottom of every automatic email. Canada's anti-spam law requires it. A PO box is fine."),
     field('Google review link', 'review_link', s.review_link, { type: 'url', placeholder: 'https://g.page/r/…' }, 'Added to the thank-you email. Leave it empty to leave that line out.'),
     field('Sender name', 'sender_name', s.sender_name), field('Phone number in messages', 'phone', s.phone), field('Sign-off', 'sign_off', s.sign_off),
+    h('h2', { class: 'gap' }, 'Quotes'),
+    check('Add 5% GST to new quotes', 'gst_default', s.gst_default, 'Only if TCR is registered for GST. You can change it on each quote.'),
+    field('GST number', 'gst_number', s.gst_number, {}, 'Shown beside the GST on quotes.'),
+    field('Quotes stay open for this many days', 'quote_days', String(s.quote_days), { type: 'number', min: 1, max: 365, required: true }),
+    field('Notes on every new quote', 'quote_notes', s.quote_notes, { rows: 4 }, 'A starting point you can edit each time.'),
     h('button', { class: 'btn' }, 'Save settings'))),
     h('section', { class: 'card' }, h('h2', {}, 'Your data'), h('div', { class: 'row' },
       h('button', { class: 'btn btn--plain', onclick: act(async () => {
@@ -310,7 +428,7 @@ async function settings() {
 // ------------------------------------------------------------ routing
 async function route() {
   const [page, id] = location.hash.slice(1).split('/');
-  const pages = { today, leads, messages, settings, lead: () => lead(Number(id)) };
+  const pages = { today, leads, messages, settings, lead: () => lead(Number(id)), quote: () => quoteEditor(Number(id)), newquote: () => quoteEditor(null, Number(id)) };
   try { await (pages[page] || today)(); window.scrollTo(0, 0); } catch (err) {
     if (err instanceof SignInNeeded) return;
     frame(page, h('div', { class: 'note note--bad' }, h('span', {}, err.message), h('button', { class: 'btn btn--plain', onclick: route }, 'Try again')));

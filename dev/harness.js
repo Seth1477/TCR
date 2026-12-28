@@ -32,6 +32,7 @@ async function call(handler, { method = 'POST', body, headers = {}, query = {} }
     status(s) { out.status = s; return res; },
     json(b) { out.body = JSON.parse(JSON.stringify(b)); return res; },
     send(b) { out.body = b; return res; },
+    end() { out.body = ''; return res; },
   };
   await handler({ method, body, headers, query }, res);
   return out;

@@ -4,6 +4,7 @@ const time = require('./_lib/time');
 const auth = require('./_lib/auth');
 const mail = require('./_lib/mail');
 const crm = require('./_lib/crm');
+const quotes = require('./_lib/quotes');
 const { STAGES, STEPS, SERVICES } = require('./_lib/steps');
 
 // What the browser gets. The unsubscribe token stays on the server.
@@ -40,7 +41,31 @@ const actions = {
       tasks: await q(`SELECT id, title, suggested_text, due_date::text AS due_date, done_at FROM tasks WHERE lead_id = $1 AND done_at IS NULL ORDER BY due_date, id`),
       upcoming: await crm.upcoming(lead, settings),
       blocked: crm.emailBlock(lead, settings),
+      quotes: (await quotes.forLead(lead.id)).map((x) => quotes.view(x, lead)),
     };
+  },
+
+  // Everything the quote editor needs: the quote (or the defaults for a new one) and who it's for.
+  async quote({ id, lead_id }) {
+    const quote = id ? await quotes.get(id) : null;
+    const lead = await crm.getLead(quote ? quote.lead_id : lead_id);
+    const s = await crm.getSettings();
+    return {
+      lead: view(lead), quote: quote && quotes.view(quote, lead), sends_from: process.env.GMAIL_USER || '',
+      defaults: { gst: s.gst_default, notes: s.quote_notes, valid_until: time.addDays(time.today(), s.quote_days) },
+    };
+  },
+  async quote_save(b) { return { id: (await quotes.save(b)).id }; },
+  async quote_send({ id, email }) { await quotes.send(id, { email: email === true }); return {}; },
+  async quote_revise({ id }) { return { id: (await quotes.revise(id)).id }; },
+  async quote_withdraw({ id }) { await quotes.withdraw(id); return {}; },
+  async quote_delete({ id }) { await quotes.remove(id); return {}; },
+  // For when they say yes on the phone instead of using the link.
+  async quote_accepted({ id, note }) {
+    const q = await quotes.get(id);
+    const lead = await crm.getLead(q.lead_id);
+    if (!(await quotes.answer(q.token, { accept: true, name: lead.name || 'Customer', note, byOwner: true }))) throw new crm.UserError('Only a quote that is waiting for an answer can be marked accepted.');
+    return {};
   },
 
   async create(b) {
@@ -93,11 +118,11 @@ const actions = {
   // Sends one message to the business inbox so the wording can be checked for real.
   async step_test({ key }) {
     const settings = await crm.getSettings();
-    const step = crm.stepsFor(settings).find((s) => s.key === key && s.type === 'email');
+    const step = crm.stepsFor(settings).find((s) => s.key === key && s.type !== 'task');
     if (!step) throw new crm.UserError('Unknown message.');
     const sample = { name: 'Sam Example', service: 'Tree Removal', city: 'Sherwood Park', address: '123 Example Street', amount_cents: 185000,
       job_date: time.addDays(time.today(), 1), job_window: '8 to 10 am', phone: '', email: '' };
-    const vars = crm.variables(sample, settings);
+    const vars = crm.variables(sample, settings, { token: 'example', gst: settings.gst_default, total_cents: 185000, valid_until: time.addDays(time.today(), settings.quote_days) });
     await mail.sendToCustomer({ to: process.env.GMAIL_USER, subject: `[Test] ${crm.renderSubject(step.subject, vars)}`, text: crm.render(step.body, vars), settings, token: 'test' });
     return { to: process.env.GMAIL_USER };
   },

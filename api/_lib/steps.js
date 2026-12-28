@@ -5,6 +5,7 @@ const STAGES = [
   { key: 'new', label: 'New' },
   { key: 'contacted', label: 'Contacted' },
   { key: 'quoted', label: 'Quote sent' },
+  { key: 'accepted', label: 'Accepted' },
   { key: 'booked', label: 'Booked' },
   { key: 'completed', label: 'Completed' },
   { key: 'quiet', label: 'Gone quiet' },
@@ -12,6 +13,7 @@ const STAGES = [
 ];
 
 // type  email: sent to the customer.   task: a call/text reminder for you.
+//       quote: the email a quote goes out in. Only ever sent when you press Send.
 // from  stage: `days` after the lead entered the stage.   job: relative to the job date.
 const STEPS = [
   {
@@ -65,12 +67,31 @@ If you'd still like a price, reply here or call {phone} and we'll pick it right 
 {sign_off}`,
   },
   {
+    key: 'quote_email', stage: 'quoted', type: 'quote', from: 'stage', days: 0,
+    label: 'Your quote',
+    subject: 'Your TCR quote for your {service} project',
+    body: `Hi {first_name},
+
+Here's your quote for your {service} project.
+
+Total: {quote_total}
+Good until: {valid_until}
+
+See the details and accept it online: {quote_link}
+
+Questions, or want something changed? Reply to this email or call {phone}.
+
+{sign_off}`,
+  },
+  {
     key: 'quoted_1', stage: 'quoted', type: 'email', from: 'stage', days: 2,
     label: 'Follow-up 1: any questions?',
     subject: 'Any questions about your quote?',
     body: `Hi {first_name},
 
 Just making sure you received our quote for your {service} project. If anything is unclear, or you'd like to change what's included, reply here and we'll sort it out.
+
+See your quote or accept it online: {quote_link}
 
 Ready to go ahead? Reply with a couple of days that work for you, or call {phone}.
 
@@ -80,7 +101,8 @@ Ready to go ahead? Reply with a couple of days that work for you, or call {phone
     key: 'quoted_2', stage: 'quoted', type: 'task', from: 'stage', days: 5,
     label: 'Follow-up 2: phone call',
     subject: 'Call {name} about their quote',
-    body: `Hi {first_name}, it's TCR Removal following up on your {service} quote. Any questions I can answer?`,
+    body: `Hi {first_name}, it's TCR Removal following up on your {service} quote. Any questions I can answer?
+{quote_link}`,
   },
   {
     key: 'quoted_3', stage: 'quoted', type: 'email', from: 'stage', days: 9,
@@ -92,6 +114,8 @@ We're planning our upcoming schedule and wanted to check whether you'd like to g
 
 If you do, reply with the days that suit you and we'll save you a spot. If you're comparing quotes, we're happy to walk you through what ours includes.
 
+Your quote: {quote_link}
+
 Call or text any time: {phone}
 
 {sign_off}`,
@@ -100,7 +124,8 @@ Call or text any time: {phone}
     key: 'quoted_4', stage: 'quoted', type: 'task', from: 'stage', days: 14,
     label: 'Follow-up 4: send a text',
     subject: 'Text {name} about their quote',
-    body: `Hi {first_name}, TCR Removal here. Are you still thinking about the {service} job? Happy to adjust the quote if something's changed.`,
+    body: `Hi {first_name}, TCR Removal here. Are you still thinking about the {service} job? Happy to adjust the quote if something's changed.
+{quote_link}`,
   },
   {
     key: 'quoted_5', stage: 'quoted', type: 'email', from: 'stage', days: 21,
@@ -114,6 +139,26 @@ If that's wrong, just reply to this email and we'll get you booked in. And if yo
 
 Thanks for considering TCR,
 {sign_off}`,
+  },
+  {
+    key: 'accepted_confirm', stage: 'accepted', type: 'email', from: 'stage', days: 0,
+    label: 'Thanks for accepting',
+    subject: 'Thanks, we got your go-ahead',
+    body: `Hi {first_name},
+
+Thanks for accepting our quote for your {service} project. We'll be in touch shortly to set a date.
+
+Your quote: {quote_link}
+
+If there are days that don't work for you, reply here or call {phone}.
+
+{sign_off}`,
+  },
+  {
+    key: 'accepted_call', stage: 'accepted', type: 'task', from: 'stage', days: 0,
+    label: 'Set the job date',
+    subject: 'Set a job date with {name}',
+    body: `Hi {first_name}, it's TCR Removal. Thanks for accepting the quote! What day works best for your {service} job?`,
   },
   {
     key: 'booked_confirm', stage: 'booked', type: 'email', from: 'stage', days: 0,

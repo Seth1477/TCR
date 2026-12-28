@@ -37,6 +37,19 @@ const shell = (inner, footer) => `<div style="background:#f0f0f0;padding:24px 12
   </div>
 </div>`;
 
+// A quote the customer asked for, sent by you pressing Send.
+function sendQuote({ to, subject, text, settings }) {
+  const id = ['TCR Brush and Concrete Removal', settings.mailing_address, settings.phone].filter(Boolean).join(' · ');
+  return send({
+    from: { name: settings.sender_name, address: ownerEmail() },
+    to,
+    replyTo: ownerEmail(),
+    subject,
+    text: `${text}\n\n--\n${id}`,
+    html: shell(toHtml(text), esc(id)),
+  });
+}
+
 // Every automated customer email says who it's from, gives a mailing address and
 // has a working unsubscribe link. Canada's anti-spam law (CASL) requires all three.
 function sendToCustomer({ to, subject, text, settings, token }) {
@@ -67,4 +80,4 @@ function sendToOwner({ subject, text }) {
   });
 }
 
-module.exports = { esc, send, sendToCustomer, sendToOwner, siteUrl, useTransport(fn) { override = fn; } };
+module.exports = { esc, send, sendQuote, sendToCustomer, sendToOwner, siteUrl, useTransport(fn) { override = fn; } };

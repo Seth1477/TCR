@@ -34,6 +34,10 @@ const DEFAULTS = {
   phone: '780-951-0017',
   mailing_address: '',
   review_link: '',
+  gst_default: false, // whether new quotes start with 5% GST ticked
+  gst_number: '',
+  quote_days: 30, // how long a quote stays open
+  quote_notes: '', // starting text for the notes on every new quote
   steps: {},
 };
 
@@ -48,12 +52,18 @@ function stepsFor(settings) {
 
 async function saveSettings(patch) {
   const next = await getSettings();
-  for (const k of ['sender_name', 'sign_off', 'phone', 'mailing_address', 'review_link']) {
+  for (const k of ['sender_name', 'sign_off', 'phone', 'mailing_address', 'review_link', 'gst_number']) {
     if (k in patch) next[k] = line(patch[k]);
+  }
+  if ('quote_notes' in patch) next.quote_notes = block(patch.quote_notes);
+  if ('quote_days' in patch) {
+    const n = Number(patch.quote_days);
+    if (!(Number.isInteger(n) && n >= 1 && n <= 365)) throw new UserError('Quotes can stay open from 1 to 365 days.');
+    next.quote_days = n;
   }
   if (next.review_link && !/^https:\/\/\S+$/.test(next.review_link)) throw new UserError('The review link should start with https://');
   if (!next.sender_name) next.sender_name = DEFAULTS.sender_name;
-  for (const k of ['automation_enabled', 'digest_enabled']) if (k in patch) next[k] = patch[k] === true;
+  for (const k of ['automation_enabled', 'digest_enabled', 'gst_default']) if (k in patch) next[k] = patch[k] === true;
   if (patch.step) {
     const base = STEPS.find((s) => s.key === patch.step.key);
     if (!base) throw new UserError('Unknown message.');
@@ -90,15 +100,20 @@ function firstName(name) {
   return /^[\p{L}][\p{L}'’-]{0,29}$/u.test(first) ? first : 'there';
 }
 
-function variables(lead, settings) {
-  const cash = lead.amount_cents == null ? '' : (lead.amount_cents / 100).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' });
+const money = (cents) => (cents / 100).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' });
+const quoteLink = (quote) => `${mail.siteUrl()}/quote/${quote.token}/`;
+
+function variables(lead, settings, quote) {
   return {
     first_name: firstName(lead.name),
     name: lead.name || lead.phone || lead.email || 'this lead',
     service: SERVICE_WORDS[lead.service] || 'removal',
     city: lead.city,
     address: lead.address,
-    amount: cash,
+    amount: lead.amount_cents == null ? '' : money(lead.amount_cents),
+    quote_link: quote ? quoteLink(quote) : '',
+    quote_total: quote ? `${money(quote.total_cents)}${quote.gst ? ' (GST included)' : ''}` : '',
+    valid_until: quote ? time.longDate(quote.valid_until) : '',
     job_date: lead.job_date ? time.longDate(lead.job_date) : '',
     job_window: lead.job_window,
     phone: settings.phone,
@@ -243,16 +258,20 @@ async function moveLead(id, input) {
   if (stage === 'booked' && jobDate < time.today()) throw new UserError('That job date is in the past.');
 
   const moved = stage !== lead.stage;
+  // Sending a new version of a quote starts its follow-ups over from day one.
+  const entered = moved || input.restart === true;
   const at = time.now();
   await db.query(
     `UPDATE leads SET stage = $2, stage_at = $3, stage_seq = stage_seq + $4, updated_at = $5, job_date = $6::date, job_window = $7,
        amount_cents = $8, lost_reason = $9 WHERE id = $1`,
-    [lead.id, stage, moved ? at : lead.stage_at, moved ? 1 : 0, at, jobDate || null, jobWindow,
+    [lead.id, stage, entered ? at : lead.stage_at, entered ? 1 : 0, at, jobDate || null, jobWindow,
       'amount' in input ? parseAmount(input.amount) : lead.amount_cents,
       stage === 'lost' ? line(input.lost_reason) : '']
   );
-  if (moved) {
+  if (entered) {
     await db.query(`UPDATE tasks SET done_at = $2 WHERE lead_id = $1 AND step_key IS NOT NULL AND done_at IS NULL`, [lead.id, at]);
+  }
+  if (moved) {
     const detail = stage === 'booked' ? ` for ${time.longDate(jobDate)}` : stage === 'lost' && input.lost_reason ? `: ${line(input.lost_reason)}` : '';
     await logEvent(lead.id, 'stage', `Moved from ${STAGE_LABEL[lead.stage]} to ${STAGE_LABEL[stage]}${detail}`);
   } else if (jobDate !== (lead.job_date || '') || jobWindow !== lead.job_window) {
@@ -285,7 +304,7 @@ function emailBlock(lead, settings) {
 }
 
 const outOfConsent = (lead) =>
-  !['booked', 'completed'].includes(lead.stage) && time.daysBetween(localDay(lead.inquiry_at), time.today()) > CONSENT_DAYS;
+  !['accepted', 'booked', 'completed'].includes(lead.stage) && time.daysBetween(localDay(lead.inquiry_at), time.today()) > CONSENT_DAYS;
 
 async function markSkipped(lead, step, note) {
   await db.query(
@@ -298,7 +317,7 @@ async function markSkipped(lead, step, note) {
 // Claims the message in the database before sending, so two runs at the same time
 // can never email the customer twice.
 async function deliver(lead, step, settings) {
-  const vars = variables(lead, settings);
+  const vars = variables(lead, settings, await currentQuote(lead.id));
   const subject = renderSubject(step.subject, vars);
   const text = render(step.body, vars);
   const { rows } = await db.query(
@@ -322,6 +341,15 @@ async function deliver(lead, step, settings) {
   }
 }
 
+// The quote to link to in messages: the newest one they can still act on or have accepted.
+async function currentQuote(leadId) {
+  const { rows } = await db.query(
+    `SELECT token, gst, total_cents, valid_until::text AS valid_until FROM quotes
+     WHERE lead_id = $1 AND (status = 'accepted' OR (status = 'sent' AND valid_until >= $2::date)) ORDER BY id DESC LIMIT 1`,
+    [leadId, time.today()]);
+  return rows[0] || null;
+}
+
 // Runs every step that is due for one lead. `immediate` is the moment a lead comes
 // in or changes stage; otherwise this is the daily run.
 async function runSteps(lead, { immediate = false, notify = true, settings } = {}) {
@@ -333,7 +361,7 @@ async function runSteps(lead, { immediate = false, notify = true, settings } = {
   for (const step of steps.filter((s) => s.type === 'task')) {
     const due = dueDate(lead, step);
     if (!due || due > today || time.daysBetween(due, today) > GRACE_DAYS) continue;
-    const vars = variables(lead, settings);
+    const vars = variables(lead, settings, await currentQuote(lead.id));
     const { rows } = await db.query(
       `INSERT INTO tasks (lead_id, step_key, dedupe, title, suggested_text, due_date, created_at) VALUES ($1, $2, $3, $4, $5, $6::date, $7)
        ON CONFLICT (lead_id, dedupe) DO NOTHING RETURNING id`,
@@ -405,7 +433,7 @@ async function upcoming(lead, settings) {
   const seen = new Set(rows.map((r) => r.dedupe));
   const today = time.today();
   return stepsFor(settings)
-    .filter((s) => s.stage === lead.stage && s.enabled && !seen.has(dedupeKey(lead, s)))
+    .filter((s) => s.stage === lead.stage && s.type !== 'quote' && s.enabled && !seen.has(dedupeKey(lead, s)))
     .map((s) => ({ key: s.key, type: s.type, label: s.label, due: dueDate(lead, s) }))
     .filter((s) => s.due && s.due >= today)
     .sort((a, b) => a.due.localeCompare(b.due));
@@ -494,6 +522,6 @@ async function unsubscribe(token) {
 }
 
 module.exports = {
-  UserError, LEAD, line, block, intake, recordLead, updateLead, moveLead, getLead, logEvent, runSteps, runDaily, upcoming, getSettings,
+  UserError, LEAD, line, block, isEmail, money, quoteLink, intake, recordLead, updateLead, moveLead, getLead, logEvent, runSteps, runDaily, upcoming, getSettings,
   saveSettings, stepsFor, variables, render, renderSubject, emailBlock, dueTasks, comingJobs, unsubscribe,
 };
