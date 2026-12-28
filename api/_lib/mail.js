@@ -31,7 +31,7 @@ const toHtml = (text) =>
 
 const shell = (inner, footer) => `<div style="background:#f0f0f0;padding:24px 12px;font-family:Arial,sans-serif;">
   <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e2e2;">
-    <div style="background:#1a3d18;padding:18px 28px;color:#fff;font-size:18px;font-weight:bold;">TCR Brush &amp; Concrete Removal</div>
+    <div style="background:#1a3d18;padding:18px 28px;color:#fff;font-size:18px;font-weight:bold;">TCR Tree, Brush &amp; Concrete Removal</div>
     <div style="padding:28px;color:#1c1c1c;font-size:16px;line-height:1.55;">${inner}</div>
     <div style="padding:16px 28px;border-top:1px solid #e2e2e2;color:#6b7280;font-size:12px;line-height:1.5;">${footer}</div>
   </div>
@@ -39,7 +39,7 @@ const shell = (inner, footer) => `<div style="background:#f0f0f0;padding:24px 12
 
 // A quote the customer asked for, sent by you pressing Send.
 function sendQuote({ to, subject, text, settings, file }) {
-  const id = ['TCR Brush and Concrete Removal', settings.mailing_address, settings.phone].filter(Boolean).join(' · ');
+  const id = ['TCR Tree, Brush & Concrete Removal', settings.mailing_address, settings.phone].filter(Boolean).join(' · ');
   return send({
     from: { name: settings.sender_name, address: ownerEmail() },
     to,
@@ -55,7 +55,7 @@ function sendQuote({ to, subject, text, settings, file }) {
 // has a working unsubscribe link. Canada's anti-spam law (CASL) requires all three.
 function sendToCustomer({ to, subject, text, settings, token }) {
   const unsubscribe = `${siteUrl()}/api/unsubscribe/?t=${encodeURIComponent(token)}`;
-  const id = [`TCR Brush and Concrete Removal`, settings.mailing_address, settings.phone].filter(Boolean).join(' · ');
+  const id = [`TCR Tree, Brush & Concrete Removal`, settings.mailing_address, settings.phone].filter(Boolean).join(' · ');
   const why = `You're getting this because you asked TCR about a project.`;
   return send({
     from: { name: settings.sender_name, address: ownerEmail() },

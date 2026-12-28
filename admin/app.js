@@ -73,7 +73,7 @@ const check = (label, name, on, hint, props = {}) => h('label', { class: 'check'
 const serviceOptions = () => [['', 'Not specified'], ...state.meta.services];
 
 // ------------------------------------------------------------ sign in
-const gate = (...kids) => app.replaceChildren(h('div', { class: 'gate card' }, h('img', { src: '/images/logo.png', alt: 'TCR Brush and Concrete Removal' }), kids));
+const gate = (...kids) => app.replaceChildren(h('div', { class: 'gate card' }, h('img', { src: '/images/logo.png', alt: 'TCR Tree, Brush & Concrete Removal' }), kids));
 
 function showSetup() {
   gate(h('h1', {}, 'One step left'),

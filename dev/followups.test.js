@@ -22,7 +22,7 @@ test('quote follow-ups: five touches on the right days, then gone quiet, then tw
     '14 task Text Sam Lee about their quote',
     '21 email Should we close out your quote?',
     '58 email Is your tree removal project still on the list?',
-    '118 email TCR: brush, trees or concrete to clear out?',
+    '118 email TCR: trees, brush or concrete to clear out?',
   ]);
   assert.equal((await crm.getLead(lead.id)).stage, 'quiet');
 });

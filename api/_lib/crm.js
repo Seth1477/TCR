@@ -29,7 +29,7 @@ const digits = (v) => String(v || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/
 const DEFAULTS = {
   automation_enabled: false, // nothing goes to a customer until this is switched on in /admin/
   digest_enabled: true,
-  sender_name: 'TCR Brush & Concrete Removal',
+  sender_name: 'TCR Tree, Brush & Concrete Removal',
   sign_off: 'The TCR Team',
   phone: '780-951-0017',
   mailing_address: '',

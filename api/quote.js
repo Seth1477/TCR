@@ -59,13 +59,13 @@ const STYLE = `
 
 const shell = (title, body, settings) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="robots" content="noindex, nofollow"><title>${esc(title)} | TCR Brush &amp; Concrete Removal</title>
+<meta name="robots" content="noindex, nofollow"><title>${esc(title)} | TCR Tree, Brush &amp; Concrete Removal</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
 <link rel="stylesheet" href="/css/style.css"><style>${STYLE}</style></head>
-<body><div class="q"><header class="q__top"><img src="/images/logo.png" alt="TCR Brush and Concrete Removal"><a href="tel:+1${esc(settings.phone.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''))}">${esc(settings.phone)}</a></header>
+<body><div class="q"><header class="q__top"><img src="/images/logo.png" alt="TCR Tree, Brush &amp; Concrete Removal"><a href="tel:+1${esc(settings.phone.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''))}">${esc(settings.phone)}</a></header>
 ${body}
-<p class="foot">${['TCR Brush and Concrete Removal', settings.mailing_address || 'Edmonton, AB', settings.phone].map((t) => `<span>${esc(t)}</span>`).join(' · ')}</p></div></body></html>`;
+<p class="foot">${['TCR Tree, Brush & Concrete Removal', settings.mailing_address || 'Edmonton, AB', settings.phone].map((t) => `<span>${esc(t)}</span>`).join(' · ')}</p></div></body></html>`;
 
 const problem = (title, text, settings) => shell(title, `<main class="sheet"><h1>${esc(title)}</h1><p>${esc(text)}</p></main>`, settings);
 

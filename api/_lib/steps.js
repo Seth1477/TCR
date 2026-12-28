@@ -224,10 +224,10 @@ Reply here or call {phone}. If it's already taken care of, you can ignore this.
   {
     key: 'quiet_2', stage: 'quiet', type: 'email', from: 'stage', days: 90,
     label: 'Check-in after three months',
-    subject: 'TCR: brush, trees or concrete to clear out?',
+    subject: 'TCR: trees, brush or concrete to clear out?',
     body: `Hi {first_name},
 
-Checking in one more time from TCR. We remove brush, trees, and concrete across Edmonton and area, and we haul everything away.
+Checking in one more time from TCR. We remove trees, brush, and concrete across Edmonton and area, and we haul everything away.
 
 If there's something on your property you'd like gone, reply here or call {phone} for a free quote.
 

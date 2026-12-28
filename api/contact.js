@@ -91,7 +91,7 @@ module.exports = async (req, res) => {
       <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;">
         <div style="background:#1a3d18;padding:24px 32px;">
           <h1 style="color:#fff;margin:0;font-size:22px;">New Quote Request</h1>
-          <p style="color:rgba(255,255,255,.7);margin:6px 0 0;font-size:14px;">TCR Brush and Concrete Removal</p>
+          <p style="color:rgba(255,255,255,.7);margin:6px 0 0;font-size:14px;">TCR Tree, Brush &amp; Concrete Removal</p>
         </div>
         <div style="padding:32px;border:1px solid #e2e2e2;border-top:none;">
           <table style="width:100%;border-collapse:collapse;">

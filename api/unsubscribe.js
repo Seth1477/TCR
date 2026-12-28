@@ -5,7 +5,7 @@ const page = (title, body) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex"><title>${title} | TCR</title><link rel="stylesheet" href="/css/style.css"></head>
 <body><div class="container" style="max-width:560px;padding-top:80px;padding-bottom:80px;">
-<img src="/images/logo.png" alt="TCR Brush and Concrete Removal" style="height:52px;width:auto;margin-bottom:32px;">
+<img src="/images/logo.png" alt="TCR Tree, Brush &amp; Concrete Removal" style="height:52px;width:auto;margin-bottom:32px;">
 <h1 style="font-size:2rem;margin-bottom:12px;">${title}</h1>${body}</div></body></html>`;
 
 module.exports = async (req, res) => {
