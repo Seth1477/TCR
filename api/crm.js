@@ -1,0 +1,147 @@
+// Everything the /admin/ page does goes through here as { action, ... }.
+const db = require('./_lib/db');
+const time = require('./_lib/time');
+const auth = require('./_lib/auth');
+const mail = require('./_lib/mail');
+const crm = require('./_lib/crm');
+const { STAGES, STEPS, SERVICES } = require('./_lib/steps');
+
+// What the browser gets. The unsubscribe token stays on the server.
+const view = ({ public_token, phone_digits, ...lead }) => lead;
+
+const actions = {
+  async overview() {
+    const today = time.today();
+    const { rows: stages } = await db.query(
+      `SELECT stage, count(*)::int AS n, coalesce(sum(amount_cents), 0)::float8 AS cents FROM leads GROUP BY stage`);
+    const { rows: failed } = await db.query(
+      `SELECT m.id, m.subject, m.note, m.at, l.id AS lead_id, l.name FROM messages m JOIN leads l ON l.id = m.lead_id
+       WHERE m.status = 'failed' AND m.at > $1 ORDER BY m.at DESC LIMIT 20`, [new Date(time.now().getTime() - 7 * 86400000)]);
+    const settings = await crm.getSettings();
+    return {
+      today, stages, failed, automation_enabled: settings.automation_enabled,
+      tasks: await crm.dueTasks(today), jobs: await crm.comingJobs(today, time.addDays(today, 14)),
+    };
+  },
+
+  async leads() {
+    const { rows } = await db.query(`SELECT ${crm.LEAD} FROM leads ORDER BY stage_at DESC LIMIT 1000`);
+    return { leads: rows.map(view) };
+  },
+
+  async lead({ id }) {
+    const lead = await crm.getLead(id);
+    const settings = await crm.getSettings();
+    const q = (sql) => db.query(sql, [lead.id]).then((r) => r.rows);
+    return {
+      lead: view(lead),
+      events: await q(`SELECT id, at, kind, body, data FROM events WHERE lead_id = $1 ORDER BY at DESC, id DESC`),
+      messages: await q(`SELECT id, status, subject, body, note, at FROM messages WHERE lead_id = $1 ORDER BY at DESC, id DESC`),
+      tasks: await q(`SELECT id, title, suggested_text, due_date::text AS due_date, done_at FROM tasks WHERE lead_id = $1 AND done_at IS NULL ORDER BY due_date, id`),
+      upcoming: await crm.upcoming(lead, settings),
+      blocked: crm.emailBlock(lead, settings),
+    };
+  },
+
+  async create(b) {
+    const { lead, repeat } = await crm.recordLead({ ...b, source: b.source || 'Added by hand' });
+    if (!repeat) await crm.runSteps(lead, { immediate: true, notify: b.notify === true });
+    return { id: lead.id, repeat };
+  },
+
+  async update({ id, fields }) { return { lead: view(await crm.updateLead(id, fields || {})) }; },
+  async move(b) { return { lead: view(await crm.moveLead(b.id, b)) }; },
+
+  async remove({ id }) {
+    const lead = await crm.getLead(id);
+    await db.query(`DELETE FROM leads WHERE id = $1`, [lead.id]);
+    return {};
+  },
+
+  async note({ id, body }) {
+    const lead = await crm.getLead(id);
+    const text = crm.block(body);
+    if (!text) throw new crm.UserError('Write something first.');
+    await crm.logEvent(lead.id, 'note', text);
+    return {};
+  },
+
+  async task_add({ id, title, due_date }) {
+    const lead = await crm.getLead(id);
+    if (!crm.line(title)) throw new crm.UserError('What should you be reminded about?');
+    if (!time.isDate(String(due_date))) throw new crm.UserError('Pick a date for the reminder.');
+    await db.query(`INSERT INTO tasks (lead_id, dedupe, title, due_date, created_at) VALUES ($1, $2, $3, $4::date, $5)`,
+      [lead.id, `manual:${require('crypto').randomUUID()}`, crm.line(title), due_date, time.now()]);
+    return {};
+  },
+
+  async task_done({ id }) {
+    const { rows } = await db.query(`UPDATE tasks SET done_at = $2 WHERE id = $1 AND done_at IS NULL RETURNING lead_id, title`, [Number(id) || 0, time.now()]);
+    if (rows[0]) await crm.logEvent(rows[0].lead_id, 'task', `Done: ${rows[0].title}`);
+    return {};
+  },
+
+  async settings() {
+    const settings = await crm.getSettings();
+    return {
+      settings: { ...settings, steps: undefined }, sends_from: process.env.GMAIL_USER || '',
+      steps: crm.stepsFor(settings).map((s) => ({ ...s, changed: Boolean(settings.steps[s.key]) })),
+    };
+  },
+  async settings_save({ patch }) { await crm.saveSettings(patch || {}); return actions.settings(); },
+
+  // Sends one message to the business inbox so the wording can be checked for real.
+  async step_test({ key }) {
+    const settings = await crm.getSettings();
+    const step = crm.stepsFor(settings).find((s) => s.key === key && s.type === 'email');
+    if (!step) throw new crm.UserError('Unknown message.');
+    const sample = { name: 'Sam Example', service: 'Tree Removal', city: 'Sherwood Park', address: '123 Example Street', amount_cents: 185000,
+      job_date: time.addDays(time.today(), 1), job_window: '8 to 10 am', phone: '', email: '' };
+    const vars = crm.variables(sample, settings);
+    await mail.sendToCustomer({ to: process.env.GMAIL_USER, subject: `[Test] ${crm.renderSubject(step.subject, vars)}`, text: crm.render(step.body, vars), settings, token: 'test' });
+    return { to: process.env.GMAIL_USER };
+  },
+
+  async export() {
+    const { rows } = await db.query(`SELECT ${crm.LEAD} FROM leads ORDER BY id`);
+    const cols = ['id', 'inquiry_at', 'name', 'phone', 'email', 'city', 'address', 'service', 'property', 'message', 'source', 'stage', 'amount', 'job_date', 'job_window', 'lost_reason', 'click_type', 'click_id'];
+    // A leading = + - @ would run as a formula when the file is opened in Excel.
+    const cell = (v) => { const s = String(v == null ? '' : v); return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; };
+    const body = rows.map((l) => cols.map((c) => cell(c === 'inquiry_at' ? time.localDate(l.inquiry_at) : c === 'amount' ? (l.amount_cents == null ? '' : (l.amount_cents / 100).toFixed(2)) : l[c])).join(','));
+    return { csv: [cols.join(','), ...body].join('\r\n') };
+  },
+};
+
+module.exports = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  // A custom header can't be sent cross-site without permission, so no other
+  // website can drive this API through a signed-in browser.
+  if (req.headers['x-tcr-admin'] !== '1') return res.status(403).json({ error: 'Not allowed' });
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  try {
+    if (!db.configured()) return res.status(200).json({ setup: true });
+    if (body.action === 'login_code') {
+      const id = await auth.requestCode();
+      return id ? res.status(200).json({ id }) : res.status(429).json({ error: 'Too many codes requested. Try again in an hour.' });
+    }
+    if (body.action === 'login') {
+      const cookie = await auth.verifyCode(body.id, body.code);
+      if (!cookie) return res.status(401).json({ error: "That code didn't work. Check it, or get a new one." });
+      res.setHeader('Set-Cookie', cookie);
+      return res.status(200).json({ ok: true });
+    }
+    if (!(await auth.signedIn(req))) return res.status(401).json({ signin: true, error: 'Please sign in.' });
+    if (body.action === 'logout') {
+      res.setHeader('Set-Cookie', await auth.signOut(req));
+      return res.status(200).json({ ok: true });
+    }
+    if (body.action === 'hello') return res.status(200).json({ stages: STAGES, services: SERVICES, first_emails: Object.fromEntries(STEPS.filter((s) => s.type === 'email' && s.from === 'stage' && s.days === 0).map((s) => [s.stage, s.label])) });
+    if (!Object.hasOwn(actions, body.action)) return res.status(400).json({ error: 'Unknown action.' });
+    return res.status(200).json(await actions[body.action](body));
+  } catch (err) {
+    if (err instanceof crm.UserError) return res.status(400).json({ error: err.message });
+    console.error(`CRM action ${body.action} failed:`, err);
+    return res.status(500).json({ error: 'Something went wrong on our side. Try again in a minute.' });
+  }
+};

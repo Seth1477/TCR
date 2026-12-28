@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const { intake } = require('./_lib/crm');
 
 // Submitted values are interpolated into an HTML email, so escape them first.
 const esc = (v) =>
@@ -16,6 +17,12 @@ module.exports = async (req, res) => {
 
   const body = req.body || {};
   const { firstName, lastName, phone, email, service, city, message } = body;
+
+  // Honeypot: real users never see this field, bots fill it in.
+  // Return 200 so the bot thinks it succeeded and doesn't retry.
+  if (body.company) {
+    return res.status(200).json({ ok: true });
+  }
 
   // Basic validation
   if (!firstName || !phone || !message) {
@@ -121,8 +128,21 @@ module.exports = async (req, res) => {
     `,
   };
 
+  // Save the lead and send the customer's auto-reply alongside the notification.
+  // This can never hold up or fail the form: errors are logged, and it gets 8 seconds.
+  const saved = Promise.race([
+    intake({ name: fullName, phone, email, city, service, message, source: 'Website contact page' }),
+    new Promise((resolve) => setTimeout(resolve, 8000, { stored: false, timedOut: true })),
+  ]).then(
+    (r) => { if (r.timedOut) console.error('Saving the lead took too long'); },
+    (err) => console.error('Lead not saved:', err)
+  );
+
   try {
-    await transporter.sendMail(mailOptions);
+    // Wait for both even if the notification fails: once a response goes out the
+    // function can be frozen, and a half-saved lead would be lost.
+    const [notified] = await Promise.allSettled([transporter.sendMail(mailOptions), saved]);
+    if (notified.status === 'rejected') throw notified.reason;
     return res.status(200).json({ ok: true });
   } catch (err) {
     console.error('Mail error:', err);

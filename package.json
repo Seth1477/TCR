@@ -1,10 +1,16 @@
 {
+  "scripts": {
+    "dev": "node dev/server.js",
+    "test": "node --test --test-isolation=none dev/forms.test.js dev/followups.test.js dev/booking.test.js dev/admin.test.js"
+  },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "fluent-ffmpeg": "^2.1.3",
     "sharp": "^0.34.5"
   },
   "dependencies": {
-    "nodemailer": "^8.0.4"
+    "nodemailer": "^8.0.4",
+    "pg": "^8.23.1"
   }
 }

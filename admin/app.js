@@ -1,0 +1,327 @@
+'use strict';
+// Lead data comes from a public form, so it is only ever added to the page as
+// text (never as HTML).
+const app = document.getElementById('app');
+const state = { meta: null, stage: 'new', search: '' };
+
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'value') el.value = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(3)) if (kid != null && kid !== false && kid !== '') el.append(kid);
+  if (tag === 'select' && props && props.value != null) el.value = props.value;
+  return el;
+}
+
+class SignInNeeded extends Error {}
+async function api(action, data) {
+  let res;
+  try {
+    res = await fetch('/api/crm/', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-TCR-Admin': '1' }, body: JSON.stringify({ ...data, action }) });
+  } catch { throw new Error("Can't reach the server. Check your connection and try again."); }
+  const out = await res.json().catch(() => ({ error: 'Something went wrong. Try again in a minute.' }));
+  if (out.setup) { showSetup(); throw new SignInNeeded(); }
+  if (out.signin) { showSignIn(); throw new SignInNeeded(); }
+  if (!res.ok) throw new Error(out.error || 'Something went wrong.');
+  return out;
+}
+
+let toastTimer;
+function toast(text) {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.textContent = ''; }, 4000);
+}
+// Runs a click or submit: blocks double taps, and says what went wrong.
+const act = (fn, errEl) => async (e) => {
+  if (e) e.preventDefault();
+  const btn = e && (e.submitter || e.currentTarget);
+  if (btn && 'disabled' in btn) btn.disabled = true;
+  if (errEl) errEl.textContent = '';
+  try { await fn(e); } catch (err) {
+    if (!(err instanceof SignInNeeded)) { if (errEl) errEl.textContent = err.message; else toast(err.message); }
+  } finally { if (btn && 'disabled' in btn) btn.disabled = false; }
+};
+
+// ------------------------------------------------------------ formatting
+const money = (cents) => (cents / 100).toLocaleString('en-CA', { style: 'currency', currency: 'CAD', minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
+const day = (ymd) => new Date(`${ymd}T12:00:00`).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
+const when = (iso) => new Date(iso).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Edmonton' });
+const ago = (iso) => { const d = Math.floor((Date.now() - new Date(iso)) / 86400000); return d < 1 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; };
+const stageLabel = (k) => state.meta.stages.find((s) => s.key === k).label;
+const nameOf = (l) => l.name || l.phone || l.email || 'No name';
+const tel = (p) => { const d = p.replace(/\D/g, ''); return `+${d.length === 10 ? '1' : ''}${d}`; };
+const data = (form) => Object.fromEntries(new FormData(form).entries());
+
+const callBtn = (phone) => phone && h('a', { class: 'btn', href: `tel:${tel(phone)}` }, 'Call');
+const textBtn = (phone, text) => phone && h('a', { class: 'btn btn--plain', href: `sms:${tel(phone)}?&body=${encodeURIComponent(text || '')}` }, 'Text');
+
+const field = (label, name, value, props = {}, hint) => h('label', { class: 'f' }, label, hint && h('small', {}, hint),
+  props.rows ? h('textarea', { name, ...props, value: value || '' }) : h('input', { name, value: value || '', ...props }));
+const choose = (label, name, value, options) => {
+  const list = options.map((o) => (Array.isArray(o) ? o : [o, o]));
+  if (value && !list.some(([v]) => v === value)) list.push([value, value]);
+  return h('label', { class: 'f' }, label, h('select', { name, value: value || '' }, list.map(([v, t]) => h('option', { value: v }, t))));
+};
+const check = (label, name, on, hint, props = {}) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name, checked: on, ...props }), h('span', {}, label, hint && h('small', {}, hint)));
+const serviceOptions = () => [['', 'Not specified'], ...state.meta.services];
+
+// ------------------------------------------------------------ sign in
+const gate = (...kids) => app.replaceChildren(h('div', { class: 'gate card' }, h('img', { src: '/images/logo.png', alt: 'TCR Brush and Concrete Removal' }), kids));
+
+function showSetup() {
+  gate(h('h1', {}, 'One step left'),
+    h('p', {}, 'The lead system is installed, but no database is connected yet.'),
+    h('ol', {}, h('li', {}, 'In Vercel, open the tcr-removal project and go to Storage.'), h('li', {}, 'Create a Neon Postgres database and connect it to the project.'), h('li', {}, 'Redeploy the project, then reload this page.')),
+    h('p', { class: 'muted' }, 'Until then the website forms email you exactly as they always have.'));
+}
+
+function showSignIn() {
+  const err = h('p', { class: 'err' });
+  gate(h('h1', {}, 'TCR leads'), h('p', {}, "We'll email a sign-in code to the TCR inbox."), err,
+    h('button', { class: 'btn', onclick: act(async () => { const { id } = await api('login_code'); showCode(id); }, err) }, 'Email me a code'));
+}
+
+function showCode(id) {
+  const err = h('p', { class: 'err' });
+  gate(h('h1', {}, 'Enter your code'), h('p', {}, 'Check the TCR inbox for an 8-digit code. It works for 10 minutes.'), err,
+    h('form', { onsubmit: act(async (e) => { await api('login', { id, code: data(e.target).code }); await start(); }, err) },
+      field('Code', 'code', '', { inputmode: 'numeric', autocomplete: 'one-time-code', required: true, maxlength: 12, autofocus: true }),
+      h('div', { class: 'row' }, h('button', { class: 'btn' }, 'Sign in'), h('button', { class: 'link', type: 'button', onclick: showSignIn }, 'Send a new code'))));
+}
+
+// ------------------------------------------------------------ frame
+function frame(tab, ...kids) {
+  const link = (key, label) => h('a', { href: `#${key}`, 'aria-current': tab === key && 'page' }, label);
+  app.replaceChildren(
+    h('header', { class: 'bar' }, h('div', { class: 'bar__in' },
+      h('a', { class: 'bar__name', href: '#today' }, 'TCR Leads'),
+      h('nav', { class: 'tabs', 'aria-label': 'Sections' }, link('today', 'Today'), link('leads', 'Leads'), link('messages', 'Messages'), link('settings', 'Settings')),
+      h('button', { class: 'btn btn--light', onclick: addLead }, 'Add lead'))),
+    h('main', {}, kids));
+}
+
+const emailsOff = () => h('div', { class: 'note' }, h('span', {}, 'Automatic customer emails are off. Leads are being saved, but nobody is getting a reply or follow-up from the system.'), h('a', { href: '#settings' }, 'Turn them on'));
+
+// ------------------------------------------------------------ today
+async function today() {
+  const o = await api('overview');
+  const at = (k) => o.stages.find((s) => s.stage === k) || { n: 0, cents: 0 };
+  const count = (key, label) => h('a', { href: '#leads', onclick: () => { state.stage = key; } }, h('b', {}, String(at(key).n)), label, at(key).cents ? h('span', { class: 'muted' }, ` · ${money(at(key).cents)}`) : null);
+  frame('today',
+    h('div', { class: 'head' }, h('h1', {}, new Date(`${o.today}T12:00:00`).toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }))),
+    !o.automation_enabled && emailsOff(),
+    o.failed.length > 0 && h('div', { class: 'note note--bad' }, h('span', {}, `${o.failed.length} ${o.failed.length === 1 ? 'email' : 'emails'} didn't go out this week: `, o.failed.slice(0, 5).map((f, i) => [i ? ', ' : '', h('a', { href: `#lead/${f.lead_id}` }, nameOf(f))]))),
+    h('div', { class: 'counts' }, count('new', 'New'), count('contacted', 'Contacted'), count('quoted', 'Quotes out'), count('booked', 'Booked')),
+    h('section', { class: 'card' }, h('h2', {}, 'Call or text'),
+      o.tasks.length ? h('ul', { class: 'list' }, o.tasks.map((t) => h('li', {},
+        h('div', { class: 'list__main' }, h('a', { href: `#lead/${t.lead_id}` }, t.title),
+          h('div', { class: 'small muted' }, [t.phone, t.city, stageLabel(t.stage)].filter(Boolean).join(' · '), t.due_date < o.today && [' ', h('span', { class: 'tag tag--warn' }, `Since ${day(t.due_date)}`)])),
+        h('div', { class: 'row' }, callBtn(t.phone), textBtn(t.phone, t.suggested_text),
+          h('button', { class: 'btn btn--plain', onclick: act(async () => { await api('task_done', { id: t.id }); toast('Marked done'); await today(); }) }, 'Done')))))
+        : h('p', { class: 'muted' }, "Nobody to call right now. New leads and follow-ups show up here when they're due.")),
+    h('section', { class: 'card' }, h('h2', {}, 'Jobs in the next two weeks'),
+      o.jobs.length ? h('ul', { class: 'list' }, o.jobs.map((j) => h('li', {},
+        h('div', { class: 'list__main' }, h('a', { href: `#lead/${j.id}` }, `${day(j.job_date)}: ${nameOf(j)}`), h('div', { class: 'small muted' }, [j.job_window, j.service, j.address, j.city].filter(Boolean).join(' · '))),
+        h('div', { class: 'row' }, callBtn(j.phone)))))
+        : h('p', { class: 'muted' }, 'Nothing booked yet.')));
+}
+
+// ------------------------------------------------------------ pipeline
+async function leads() {
+  const { leads: all } = await api('leads');
+  const board = h('div', { class: 'board' });
+  const chips = h('div', { class: 'chips' });
+  const draw = () => {
+    const q = state.search.toLowerCase().trim();
+    const qd = q.replace(/\D/g, '');
+    const hit = (l) => !q || [l.name, l.email, l.city, l.address, l.service, l.message].some((v) => v.toLowerCase().includes(q)) || (qd.length > 2 && l.phone.replace(/\D/g, '').includes(qd));
+    const by = Object.fromEntries(state.meta.stages.map((s) => [s.key, all.filter((l) => l.stage === s.key && hit(l))]));
+    // On a phone only one stage shows at a time; jump to one that has a match.
+    if (q && !by[state.stage].length) { const s = state.meta.stages.find((x) => by[x.key].length); if (s) state.stage = s.key; }
+    chips.replaceChildren(...state.meta.stages.map((s) => h('button', { type: 'button', 'aria-pressed': String(state.stage === s.key), onclick: () => { state.stage = s.key; draw(); } }, `${s.label} ${by[s.key].length}`)));
+    board.replaceChildren(...state.meta.stages.map((s) => h('section', { class: `col${state.stage === s.key ? ' is-on' : ''}` },
+      h('h2', {}, s.label, h('span', {}, String(by[s.key].length))),
+      by[s.key].length ? by[s.key].map((l) => h('a', { class: 'lead', href: `#lead/${l.id}` }, h('b', {}, nameOf(l)),
+        h('span', {}, [l.service, l.city].filter(Boolean).join(', ')),
+        l.amount_cents != null && h('span', { class: 'lead__money' }, money(l.amount_cents)),
+        h('span', {}, s.key === 'booked' && l.job_date ? day(l.job_date) : `Since ${ago(l.stage_at)}`.replace('Since today', 'Today').replace('Since yesterday', 'Yesterday').replace(/^Since (\d+ days ago)/, '$1'))))
+        : h('p', { class: 'small muted' }, q ? 'No match' : 'None'))));
+  };
+  draw();
+  frame('leads', h('div', { class: 'head' }, h('h1', {}, 'Leads'),
+    h('input', { class: 'search', type: 'search', placeholder: 'Name, phone, city…', 'aria-label': 'Search leads', value: state.search, oninput: (e) => { state.search = e.target.value; draw(); } })), chips, board);
+}
+
+// ------------------------------------------------------------ one lead
+async function lead(id) {
+  const d = await api('lead', { id });
+  const l = d.lead;
+  const reload = () => lead(id);
+  const history = [
+    ...d.events.map((e) => ({ at: e.at, el: eventRow(e) })),
+    ...d.messages.map((m) => ({ at: m.at, el: messageRow(m) })),
+  ].sort((a, b) => new Date(b.at) - new Date(a.at));
+  const err = h('p', { class: 'err' });
+
+  frame('leads',
+    h('p', {}, h('a', { href: '#leads' }, 'All leads')),
+    h('div', { class: 'head' }, h('div', {}, h('h1', {}, nameOf(l)), h('p', { class: 'muted' }, [l.service, l.city, `asked ${when(l.inquiry_at)}`, l.source].filter(Boolean).join(' · '))),
+      h('div', { class: 'row' }, callBtn(l.phone), textBtn(l.phone), l.email && h('a', { class: 'btn btn--plain', href: `mailto:${encodeURIComponent(l.email).replace('%40', '@')}` }, 'Email'))),
+    h('section', { class: 'card' }, h('h2', {}, 'Stage'),
+      h('div', { class: 'stages' }, state.meta.stages.map((s) => h('button', { class: `btn${s.key === l.stage ? '' : ' btn--plain'}`, 'aria-pressed': String(s.key === l.stage), onclick: () => moveDialog(l, s.key, d.blocked, reload) }, s.label))),
+      l.job_date && ['booked', 'completed'].includes(l.stage) && h('p', { style: null, class: 'pre' }, `\nJob: ${day(l.job_date)}${l.job_window ? `, ${l.job_window}` : ''}`),
+      l.stage === 'lost' && l.lost_reason && h('p', { class: 'pre' }, `\nWhy: ${l.lost_reason}`)),
+    h('div', { class: 'cols' },
+      h('div', {},
+        h('section', { class: 'card' }, h('h2', {}, 'Add a note'),
+          h('form', { onsubmit: act(async (e) => { await api('note', { id, ...data(e.target) }); await reload(); }) },
+            h('label', { class: 'f' }, h('textarea', { name: 'body', required: true, 'aria-label': 'Note', placeholder: 'What was said, gate codes, access, price talked about…' })), h('button', { class: 'btn' }, 'Save note'))),
+        h('section', { class: 'card' }, h('h2', {}, 'History'), h('ul', { class: 'time' }, history.map((x) => x.el)))),
+      h('div', {},
+        h('section', { class: 'card' }, h('h2', {}, 'Coming up'),
+          d.tasks.length > 0 && h('ul', { class: 'time' }, d.tasks.map((t) => h('li', {}, h('time', {}, day(t.due_date)), t.title, h('div', { class: 'row' }, t.suggested_text && l.phone && textBtn(l.phone, t.suggested_text),
+            h('button', { class: 'btn btn--plain', onclick: act(async () => { await api('task_done', { id: t.id }); await reload(); }) }, 'Done'))))),
+          d.upcoming.length > 0 && h('ul', { class: 'time' }, d.upcoming.map((u) => h('li', {}, h('time', {}, day(u.due)), u.label, ' ', h('span', { class: `tag${u.type === 'email' && d.blocked ? ' tag--warn' : ''}` }, u.type === 'task' ? 'Reminder for you' : d.blocked ? "Email, won't send" : 'Email')))),
+          !d.tasks.length && !d.upcoming.length && h('p', { class: 'muted' }, 'Nothing scheduled.'),
+          d.blocked && h('p', { class: 'small muted' }, `No automatic emails: ${d.blocked.charAt(0).toLowerCase()}${d.blocked.slice(1)}.`),
+          !l.opted_out_at && l.email && h('button', { class: 'link', onclick: act(async () => { await api('update', { id, fields: { automation_on: !l.automation_on } }); await reload(); }) }, l.automation_on ? 'Pause emails for this lead' : 'Resume emails for this lead'),
+          h('div', {}, h('button', { class: 'link', onclick: () => reminderDialog(l, reload) }, 'Add a reminder'))),
+        h('section', { class: 'card' }, h('h2', {}, 'Details'), err,
+          h('form', { onsubmit: act(async (e) => { await api('update', { id, fields: data(e.target) }); toast('Saved'); await reload(); }, err) },
+            field('Name', 'name', l.name), field('Phone', 'phone', l.phone, { type: 'tel' }), field('Email', 'email', l.email, { type: 'email' }),
+            choose('Service', 'service', l.service, serviceOptions()), field('City or area', 'city', l.city), field('Job address', 'address', l.address),
+            field('Amount', 'amount', l.amount_cents == null ? '' : (l.amount_cents / 100).toFixed(2), { inputmode: 'decimal', placeholder: '1850' }),
+            field('What they need', 'message', l.message, { rows: 4 }),
+            h('button', { class: 'btn' }, 'Save details'))),
+        h('button', { class: 'btn btn--bad', onclick: act(async () => {
+          if (!confirm(`Delete ${nameOf(l)} and all their history? This can't be undone.`)) return;
+          await api('remove', { id }); toast('Lead deleted'); location.hash = '#leads';
+        }) }, 'Delete lead'))));
+}
+
+function eventRow(e) {
+  const title = { inquiry: e.data && e.data.repeat ? 'Sent the form again' : 'First contact', note: 'Note', stage: '', task: '' }[e.kind];
+  return h('li', {}, h('time', {}, when(e.at)), title && h('b', {}, title), h('div', { class: 'pre' }, e.body || (e.kind === 'inquiry' ? 'No message left.' : '')));
+}
+function messageRow(m) {
+  if (m.status === 'skipped') return h('li', { class: 'muted' }, h('time', {}, when(m.at)), `Not sent: ${m.subject}. ${m.note}.`);
+  return h('li', {}, h('time', {}, when(m.at)), h('details', {}, h('summary', {}, `Email: ${m.subject} `, m.status !== 'sent' && h('span', { class: `tag ${m.status === 'failed' ? 'tag--bad' : ''}` }, m.status === 'failed' ? 'Failed' : 'Sending')), m.note && h('p', { class: 'small' }, m.note), h('div', { class: 'pre' }, m.body)));
+}
+
+// ------------------------------------------------------------ dialogs
+function dialog(title, submitLabel, fields, onSubmit) {
+  const err = h('p', { class: 'err' });
+  const box = h('dialog', { 'aria-label': title, onclose: () => box.remove() },
+    h('h2', {}, title), err,
+    h('form', { onsubmit: act(async (e) => { await onSubmit(e.target); box.close(); }, err) }, fields,
+      h('div', { class: 'row' }, h('button', { class: 'btn' }, submitLabel), h('button', { class: 'btn btn--plain', type: 'button', onclick: () => box.close() }, 'Cancel'))));
+  document.body.append(box);
+  box.showModal();
+}
+
+function moveDialog(l, stage, blocked, done) {
+  const same = stage === l.stage;
+  if (same && stage !== 'booked') return;
+  const emailName = state.meta.first_emails[stage];
+  const amount = ['quoted', 'booked', 'completed'].includes(stage) && field('Amount', 'amount', l.amount_cents == null ? '' : (l.amount_cents / 100).toFixed(2), { inputmode: 'decimal', placeholder: '1850' }, 'Optional. Only you see this.');
+  const extra = stage === 'booked' ? [h('div', { class: 'two' }, field('Job date', 'job_date', l.job_date, { type: 'date', required: true }), field('Arrival window', 'job_window', l.job_window, { placeholder: '8 to 10 am' })), amount]
+    : stage === 'lost' ? field('Why did we lose it?', 'lost_reason', '', { placeholder: 'Price, timing, went with someone else…' }) : amount;
+  const send = emailName && (blocked ? h('p', { class: 'small muted pre' }, `The "${emailName}" email won't go out: ${blocked.charAt(0).toLowerCase()}${blocked.slice(1)}.\n\n`) : check(`Email them now: "${emailName}"`, 'notify', true));
+  dialog(same ? 'Change the booking' : `Move to ${stageLabel(stage)}`, same ? 'Save' : 'Move', [extra, send], async (form) => {
+    const f = data(form);
+    await api('move', { id: l.id, stage, ...f, notify: Boolean(f.notify) });
+    toast(same ? 'Booking updated' : `Moved to ${stageLabel(stage)}`);
+    await done();
+  });
+}
+
+const reminderDialog = (l, done) => dialog('Add a reminder', 'Add reminder', [field('Remind me to', 'title', '', { required: true, placeholder: 'Call back after 4 pm' }), field('On', 'due_date', '', { type: 'date', required: true })],
+  async (form) => { await api('task_add', { id: l.id, ...data(form) }); await done(); });
+
+const addLead = () => dialog('Add a lead', 'Add lead', [
+  h('div', { class: 'two' }, field('Name', 'name', '', { required: true }), field('Phone', 'phone', '', { type: 'tel' }), field('Email', 'email', '', { type: 'email' }), field('City or area', 'city', ''),
+    choose('Service', 'service', '', serviceOptions()), choose('How did they reach you?', 'source', 'Phone call', ['Phone call', 'Text message', 'Referral', 'Repeat customer', 'Facebook', 'Google Business Profile', 'Other'])),
+  field('What they need', 'message', '', { rows: 3 }),
+  check('Email them the "We got your request" reply', 'notify', false, 'Only works if you added an email address and automatic emails are on.'),
+], async (form) => {
+  const f = data(form);
+  const { id, repeat } = await api('create', { ...f, notify: Boolean(f.notify) });
+  toast(repeat ? 'Added to the lead they already have' : 'Lead added');
+  location.hash = `#lead/${id}`;
+});
+
+// ------------------------------------------------------------ messages
+async function messages() {
+  const { settings, steps } = await api('settings');
+  const intro = { new: 'When a request comes in', contacted: "You've been in touch, no quote yet", quoted: 'Waiting on their answer', booked: 'Job is on the calendar', completed: 'Job is done', quiet: 'They stopped answering' };
+  const timing = (s) => (s.from === 'job' ? 'The day before the job' : s.days === 0 ? 'Right away' : `Day ${s.days}`);
+  frame('messages', h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Messages'), h('p', { class: 'muted' }, 'What happens by itself at each stage. Days are counted from when the lead entered the stage.'))),
+    !settings.automation_enabled && emailsOff(),
+    state.meta.stages.filter((g) => steps.some((s) => s.stage === g.key)).map((g) => h('section', { class: 'card' }, h('h2', {}, g.label), h('p', { class: 'muted small' }, intro[g.key]),
+      steps.filter((s) => s.stage === g.key).map((s) => {
+        const err = h('p', { class: 'err' });
+        const save = (step, msg) => act(async () => { await api('settings_save', { patch: { step } }); toast(msg); await messages(); }, err);
+        return h('details', { class: 'step', 'data-type': s.type }, h('summary', {}, h('span', { class: 'muted' }, timing(s)), h('span', {}, s.label), h('span', { class: `tag${s.enabled ? '' : ' tag--warn'}` }, s.enabled ? (s.type === 'task' ? 'Reminder for you' : 'Email') : 'Off')),
+          h('form', { onsubmit: (e) => { e.preventDefault(); const f = data(e.target); return save({ key: s.key, enabled: Boolean(f.enabled), days: Number(f.days || s.days), subject: f.subject, body: f.body }, 'Message saved')(e); } }, err,
+            check(s.type === 'task' ? 'Remind me' : 'Send this email', 'enabled', s.enabled),
+            s.days > 0 && field('Days after entering this stage', 'days', String(s.days), { type: 'number', min: 1, max: 365, required: true }),
+            field(s.type === 'task' ? 'Reminder' : 'Subject', 'subject', s.subject, { required: true }),
+            field(s.type === 'task' ? 'Text message to send from your phone' : 'Message', 'body', s.body, { rows: 8, required: true }, 'Words in {brackets} are filled in for each customer. A line is left out if there is nothing to fill in.'),
+            h('p', { class: 'small muted' }, 'You can use {first_name}, {service}, {city}, {address}, {amount}, {job_date}, {job_window}, {phone}, {review_link} and {sign_off}.'),
+            h('p', {}, '\u00a0'),
+            h('div', { class: 'row' }, h('button', { class: 'btn' }, 'Save'),
+              s.type === 'email' && h('button', { class: 'btn btn--plain', type: 'button', onclick: act(async () => { const { to } = await api('step_test', { key: s.key }); toast(`Sent to ${to}`); }, err) }, 'Send me the saved version'),
+              s.changed && h('button', { class: 'link', type: 'button', onclick: save({ key: s.key, reset: true }, 'Back to the original') }, 'Use the original wording'))));
+      }))));
+}
+
+// ------------------------------------------------------------ settings
+async function settings() {
+  const { settings: s, sends_from } = await api('settings');
+  const err = h('p', { class: 'err' });
+  frame('settings', h('div', { class: 'head' }, h('h1', {}, 'Settings')),
+    h('section', { class: 'card' }, h('form', { class: 'step', onsubmit: act(async (e) => {
+      const f = data(e.target);
+      await api('settings_save', { patch: { ...f, automation_enabled: Boolean(f.automation_enabled), digest_enabled: Boolean(f.digest_enabled) } });
+      toast('Settings saved'); await settings();
+    }, err) }, err,
+    check('Send automatic emails to customers', 'automation_enabled', s.automation_enabled, `They come from ${sends_from || 'the TCR inbox'}. Read through Messages before you turn this on.`),
+    check('Email me a summary each morning', 'digest_enabled', s.digest_enabled, "Who to call, today's jobs and what went out. Skipped when there's nothing to report."),
+    field('Mailing address', 'mailing_address', s.mailing_address, { autocomplete: 'street-address' }, "Shown at the bottom of every automatic email. Canada's anti-spam law requires it. A PO box is fine."),
+    field('Google review link', 'review_link', s.review_link, { type: 'url', placeholder: 'https://g.page/r/…' }, 'Added to the thank-you email. Leave it empty to leave that line out.'),
+    field('Sender name', 'sender_name', s.sender_name), field('Phone number in messages', 'phone', s.phone), field('Sign-off', 'sign_off', s.sign_off),
+    h('button', { class: 'btn' }, 'Save settings'))),
+    h('section', { class: 'card' }, h('h2', {}, 'Your data'), h('div', { class: 'row' },
+      h('button', { class: 'btn btn--plain', onclick: act(async () => {
+        const { csv } = await api('export');
+        const a = h('a', { href: URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv' })), download: 'tcr-leads.csv' });
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      }) }, 'Download all leads (CSV)'),
+      h('button', { class: 'btn btn--plain', onclick: act(async () => { await api('logout'); showSignIn(); }) }, 'Sign out'))));
+}
+
+// ------------------------------------------------------------ routing
+async function route() {
+  const [page, id] = location.hash.slice(1).split('/');
+  const pages = { today, leads, messages, settings, lead: () => lead(Number(id)) };
+  try { await (pages[page] || today)(); window.scrollTo(0, 0); } catch (err) {
+    if (err instanceof SignInNeeded) return;
+    frame(page, h('div', { class: 'note note--bad' }, h('span', {}, err.message), h('button', { class: 'btn btn--plain', onclick: route }, 'Try again')));
+  }
+}
+async function start() {
+  try { state.meta = await api('hello'); } catch (err) {
+    if (!(err instanceof SignInNeeded)) gate(h('h1', {}, 'TCR leads'), h('p', { class: 'err' }, err.message), h('button', { class: 'btn', onclick: start }, 'Try again'));
+    return;
+  }
+  await route();
+}
+window.addEventListener('hashchange', () => { document.querySelectorAll('dialog').forEach((d) => d.close()); if (state.meta) route(); });
+start();
