@@ -22,7 +22,7 @@ const STEPS = [
     subject: 'We got your request, {first_name}',
     body: `Hi {first_name},
 
-Thanks for getting in touch with TCR about your {service} project. We have your details and will get back to you shortly, usually the same day during business hours (Monday to Friday, 7am to 6pm).
+Thanks for getting in touch with TCR about your {service} project. We have your details and will get back to you shortly, usually the same day. We're open 24 hours a day, 7 days a week.
 
 If you have photos of the area, reply to this email with them. They help us give you an accurate price faster.
 
