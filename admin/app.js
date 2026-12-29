@@ -56,6 +56,7 @@ const when = (iso) => new Date(iso).toLocaleString('en-CA', { month: 'short', da
 const ago = (iso) => { const d = Math.floor((Date.now() - new Date(iso)) / 86400000); return d < 1 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; };
 const stageLabel = (k) => state.meta.stages.find((s) => s.key === k).label;
 const nameOf = (l) => l.name || l.phone || l.email || 'No name';
+const ymd = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Edmonton' });
 const tel = (p) => { const d = p.replace(/\D/g, ''); return `+${d.length === 10 ? '1' : ''}${d}`; };
 const data = (form) => Object.fromEntries(new FormData(form).entries());
 
@@ -120,6 +121,7 @@ async function today(quiet) {
   frame('today',
     h('div', { class: 'head' }, h('h1', {}, new Date(`${o.today}T12:00:00`).toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }))),
     !o.automation_enabled && emailsOff(),
+    o.unpriced.length > 0 && h('div', { class: 'note' }, h('span', {}, `Add the price so Google Ads hears about ${o.unpriced.length === 1 ? 'this sale' : 'these sales'}: `, o.unpriced.slice(0, 5).map((u, i) => [i ? ', ' : '', h('a', { href: `#lead/${u.id}` }, nameOf(u))]))),
     o.failed.length > 0 && h('div', { class: 'note note--bad' }, h('span', {}, `${o.failed.length} ${o.failed.length === 1 ? 'email' : 'emails'} didn't go out this week: `, o.failed.slice(0, 5).map((f, i) => [i ? ', ' : '', h('a', { href: `#lead/${f.lead_id}` }, nameOf(f))]))),
     h('div', { class: 'counts counts--6' }, count('new', 'New'), count('contacted', 'Contacted'), count('quoted', 'Quotes out'), count('accepted', 'Accepted'), count('booked', 'Booked'), count('completed', 'Completed')),
     ended.length > 0 && h('p', { class: 'small muted under' }, 'Not counted above: ', ended.map((k, i) => [i ? ', ' : '', h('a', toStage(k), `${at(k).n} ${stageLabel(k).toLowerCase()}`)])),
@@ -182,7 +184,8 @@ async function lead(id) {
     h('section', { class: 'card' }, h('h2', {}, 'Stage'),
       h('div', { class: 'stages' }, state.meta.stages.map((s) => h('button', { class: `btn${s.key === l.stage ? '' : ' btn--plain'}`, 'aria-pressed': String(s.key === l.stage), onclick: () => moveDialog(l, s.key, d.blocked, reload) }, s.label))),
       l.job_date && ['booked', 'completed'].includes(l.stage) && h('p', { style: null, class: 'pre' }, `\nJob: ${day(l.job_date)}${l.job_window ? `, ${l.job_window}` : ''}`),
-      l.stage === 'lost' && l.lost_reason && h('p', { class: 'pre' }, `\nWhy: ${l.lost_reason}`)),
+      l.stage === 'lost' && l.lost_reason && h('p', { class: 'pre' }, `\nWhy: ${l.lost_reason}`),
+      adsNote(l)),
     h('div', { class: 'cols' },
       h('div', {},
         quotesCard(l, d.quotes, reload),
@@ -205,11 +208,22 @@ async function lead(id) {
             choose('Service', 'service', l.service, serviceOptions()), field('City or area', 'city', l.city), field('Job address', 'address', l.address),
             field('Amount', 'amount', l.amount_cents == null ? '' : (l.amount_cents / 100).toFixed(2), { inputmode: 'decimal', placeholder: '1850' }),
             field('What they need', 'message', l.message, { rows: 4 }),
+            l.won_at && field('Sale date', 'won_date', ymd(l.won_at), { type: 'date', required: true }),
             h('button', { class: 'btn' }, 'Save details'))),
         h('button', { class: 'btn btn--bad', onclick: act(async () => {
           if (!confirm(`Delete ${nameOf(l)} and all their history? This can't be undone.`)) return;
           await api('remove', { id }); toast('Lead deleted'); location.hash = '#leads';
         }) }, 'Delete lead'))));
+}
+
+// Whether Google Ads will hear about this lead. Only ad clicks can be matched.
+function adsNote(l) {
+  if (!l.click_id) return null;
+  const say = (text) => h('p', { class: 'small muted pre' }, `\n${text}`);
+  if (l.click_type !== 'gclid') return say("From a Google ad. This kind of iPhone click can't be matched to a sale.");
+  if (!l.won_at) return say('From a Google ad. Move it to Accepted with the price when you win it.');
+  if (!l.amount_cents) return say(`From a Google ad, sold ${day(ymd(l.won_at))}. Add the amount below so Google hears about it.`);
+  return say(`From a Google ad. This ${money(l.amount_cents)} sale on ${day(ymd(l.won_at))} is in the Google Ads sales file.`);
 }
 
 // ------------------------------------------------------------ customers
@@ -540,7 +554,9 @@ function moveDialog(l, stage, blocked, done) {
   const same = stage === l.stage;
   if (same && stage !== 'booked') return;
   const emailName = state.meta.first_emails[stage];
-  const amount = ['quoted', 'accepted', 'booked', 'completed'].includes(stage) && field('Amount', 'amount', l.amount_cents == null ? '' : (l.amount_cents / 100).toFixed(2), { inputmode: 'decimal', placeholder: '1850' }, 'Optional. Only you see this.');
+  const sale = ['accepted', 'booked', 'completed'].includes(stage);
+  const price = (sale || stage === 'quoted') && field('Amount', 'amount', l.amount_cents == null ? '' : (l.amount_cents / 100).toFixed(2), { inputmode: 'decimal', placeholder: '1850', required: sale }, sale ? 'The sale price. Google Ads learns from this.' : 'Optional. Only you see this.');
+  const amount = price && [price, sale && field('Sale date', 'won_date', l.won_at ? ymd(l.won_at) : ymd(Date.now()), { type: 'date', required: true, max: ymd(Date.now()) }, 'The day they said yes.')];
   const extra = stage === 'booked' ? [h('div', { class: 'two' }, field('Job date', 'job_date', l.job_date, { type: 'date', required: true }), field('Arrival window', 'job_window', l.job_window, { placeholder: '8 to 10 am' })), amount]
     : stage === 'lost' ? field('Why did we lose it?', 'lost_reason', '', { placeholder: 'Price, timing, went with someone else…' }) : amount;
   const send = emailName && (blocked ? h('p', { class: 'small muted pre' }, `The "${emailName}" email won't go out: ${blocked.charAt(0).toLowerCase()}${blocked.slice(1)}.\n\n`) : check(`Email them now: "${emailName}"`, 'notify', true));
@@ -594,7 +610,7 @@ async function messages() {
 
 // ------------------------------------------------------------ settings
 async function settings() {
-  const { settings: s, sends_from } = await api('settings');
+  const { settings: s, sends_from, ads: adsFeed } = await api('settings');
   const err = h('p', { class: 'err' });
   frame('settings', h('div', { class: 'head' }, h('h1', {}, 'Settings')),
     h('section', { class: 'card' }, h('form', { class: 'step', onsubmit: act(async (e) => {
@@ -613,6 +629,7 @@ async function settings() {
     field('Quotes stay open for this many days', 'quote_days', String(s.quote_days), { type: 'number', min: 1, max: 365, required: true }),
     field('Notes on every new quote', 'quote_notes', s.quote_notes, { rows: 4 }, 'A starting point you can edit each time.'),
     h('button', { class: 'btn' }, 'Save settings'))),
+    adsCard(adsFeed),
     h('section', { class: 'card' }, h('h2', {}, 'Your data'), h('div', { class: 'row' },
       h('button', { class: 'btn btn--plain', onclick: act(async () => {
         const { csv } = await api('export');
@@ -620,6 +637,23 @@ async function settings() {
         a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
       }) }, 'Download all leads (CSV)'),
       h('button', { class: 'btn btn--plain', onclick: act(async () => { await api('logout'); showSignIn(); }) }, 'Sign out'))));
+}
+
+function adsCard(feed) {
+  const err = h('p', { class: 'err' });
+  const shown = h('div', {});
+  const make = act(async () => {
+    if (feed.created && !confirm('Make a new password? Google Ads stops getting sales until you enter the new one there.')) return;
+    const login = await api('ads_login');
+    feed.created = true;
+    shown.replaceChildren(
+      h('dl', { class: 'facts' }, [['File address', login.url], ['Username', login.user], ['Password', login.password]].flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v, ' ', h('button', { class: 'link', type: 'button', onclick: () => copy(v, `${k} copied`) }, 'Copy'))])),
+      h('p', { class: 'small muted' }, "Copy the password now. It isn't shown again."));
+  }, err);
+  return h('section', { class: 'card' }, h('h2', {}, 'Google Ads sales'),
+    h('p', {}, `${feed.ready} ${feed.ready === 1 ? 'sale is' : 'sales are'} in the sales file. Google Ads can collect it every day.`),
+    h('p', { class: 'small muted' }, feed.last_fetch ? `Last collected ${when(feed.last_fetch)}.` : 'Nothing has collected it yet.'),
+    err, h('div', { class: 'row' }, h('button', { class: 'btn btn--plain', type: 'button', onclick: make }, feed.created ? 'New password' : 'Create the login for Google Ads')), shown);
 }
 
 // ------------------------------------------------------------ routing

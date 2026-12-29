@@ -18,7 +18,7 @@ function raw(text, params) {
   return pool.query(text, params);
 }
 
-const SCHEMA_VERSION = 3; // raise this whenever something is added to SCHEMA
+const SCHEMA_VERSION = 4; // raise this whenever something is added to SCHEMA
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value JSONB NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS leads (
@@ -125,6 +125,9 @@ const SCHEMA = [
   `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS file_id INTEGER REFERENCES quote_files(id)`,
   `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS ref TEXT NOT NULL DEFAULT ''`,
   `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS summary TEXT NOT NULL DEFAULT ''`,
+  // When they said yes. Google Ads is told about the sale with this time.
+  `ALTER TABLE leads ADD COLUMN IF NOT EXISTS won_at TIMESTAMPTZ`,
+  `UPDATE leads SET won_at = stage_at WHERE won_at IS NULL AND stage IN ('accepted', 'booked', 'completed')`,
   `CREATE TABLE IF NOT EXISTS login_codes (
     id TEXT PRIMARY KEY,
     code_hash TEXT NOT NULL,

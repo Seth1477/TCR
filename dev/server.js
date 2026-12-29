@@ -15,7 +15,8 @@ const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://localhost');
   const quote = /^\/quote\/([^/]+)\/(pdf\/)?$/.exec(u.pathname); // same as "rewrites" in vercel.json
   if (quote) { u.pathname = '/api/quote'; u.searchParams.set('t', quote[1]); if (quote[2]) u.searchParams.set('pdf', '1'); }
-  const api = /^\/api\/([a-z]+)\/?$/.exec(u.pathname);
+  if (u.pathname === '/ads/sales.csv') u.pathname = '/api/ads-feed';
+  const api = /^\/api\/([a-z-]+)\/?$/.exec(u.pathname);
   if (api && fs.existsSync(path.join(root, 'api', `${api[1]}.js`))) {
     const parts = [];
     for await (const c of req) parts.push(c);

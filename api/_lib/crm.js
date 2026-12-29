@@ -2,12 +2,12 @@ const crypto = require('crypto');
 const db = require('./db');
 const time = require('./time');
 const mail = require('./mail');
-const { STAGES, STEPS, SERVICE_WORDS, QUIET_AFTER_LAST_STEP, AUTO_QUIET_STAGES } = require('./steps');
+const { STAGES, WON, STEPS, SERVICE_WORDS, QUIET_AFTER_LAST_STEP, AUTO_QUIET_STAGES } = require('./steps');
 
 const STAGE_LABEL = Object.fromEntries(STAGES.map((s) => [s.key, s.label]));
 const LEAD = `id, created_at, updated_at, inquiry_at, name, phone, phone_digits, email, city, address, service, property,
   message, source, click_type, click_id, stage, stage_at, stage_seq, amount_cents, job_date::text AS job_date, job_window,
-  lost_reason, automation_on, opted_out_at, public_token`;
+  lost_reason, automation_on, opted_out_at, public_token, won_at`;
 
 // CASL: someone who asked for a quote can be emailed about it for six months.
 const CONSENT_DAYS = 180;
@@ -227,6 +227,9 @@ async function updateLead(id, input) {
   const f = clean({ ...before, ...input });
   if (input.email && !f.email) throw new UserError("That email address doesn't look right.");
   if (!f.name && !f.phone && !f.email) throw new UserError('A lead needs a name, a phone number or an email.');
+  const saleDate = line(input.won_date);
+  if (saleDate && !(time.isDate(saleDate) && saleDate <= time.today())) throw new UserError("The sale date can't be in the future.");
+  if (saleDate && before.won_at) await db.query(`UPDATE leads SET won_at = $2 WHERE id = $1`, [before.id, wonAt(before, before.stage, saleDate, time.now())]);
   await db.query(
     `UPDATE leads SET updated_at = $2, name = $3, phone = $4, phone_digits = $5, email = $6, city = $7, address = $8, service = $9,
        message = $10, amount_cents = $11, automation_on = $12 WHERE id = $1`,
@@ -247,6 +250,18 @@ function parseAmount(v) {
   return Math.round(Number(s) * 100);
 }
 
+// The moment of the sale: set when a lead is first won, kept as it moves from
+// accepted to booked to completed, and cleared if it turns out not to be a sale.
+// A date picked by hand is taken as midday, but never before they first asked.
+function wonAt(lead, stage, saleDate, at) {
+  if (!WON.includes(stage)) return null;
+  if (!saleDate || (lead.won_at && saleDate === time.localDate(lead.won_at))) return lead.won_at || at;
+  if (saleDate === time.localDate(at)) return at;
+  const midday = new Date(`${saleDate}T19:00:00Z`);
+  const asked = new Date(new Date(lead.inquiry_at).getTime() + 60000);
+  return midday > asked ? midday : asked;
+}
+
 // Moves a lead to a stage (or changes the date on a booked job), closes reminders
 // left over from the old stage, then runs whatever the new stage does right away.
 async function moveLead(id, input) {
@@ -259,16 +274,19 @@ async function moveLead(id, input) {
   if (stage === 'booked' && !jobDate) throw new UserError('Pick the job date to book this one.');
   if (stage === 'booked' && jobDate < time.today()) throw new UserError('That job date is in the past.');
 
+  const saleDate = line(input.won_date);
+  if (saleDate && !(time.isDate(saleDate) && saleDate <= time.today())) throw new UserError("The sale date can't be in the future.");
+
   const moved = stage !== lead.stage;
   // Sending a new version of a quote starts its follow-ups over from day one.
   const entered = moved || input.restart === true;
   const at = time.now();
   await db.query(
     `UPDATE leads SET stage = $2, stage_at = $3, stage_seq = stage_seq + $4, updated_at = $5, job_date = $6::date, job_window = $7,
-       amount_cents = $8, lost_reason = $9 WHERE id = $1`,
+       amount_cents = $8, lost_reason = $9, won_at = $10 WHERE id = $1`,
     [lead.id, stage, entered ? at : lead.stage_at, entered ? 1 : 0, at, jobDate || null, jobWindow,
       'amount' in input ? parseAmount(input.amount) : lead.amount_cents,
-      stage === 'lost' ? line(input.lost_reason) : '']
+      stage === 'lost' ? line(input.lost_reason) : '', wonAt(lead, stage, saleDate, at)]
   );
   if (entered) {
     await db.query(`UPDATE tasks SET done_at = $2 WHERE lead_id = $1 AND step_key IS NOT NULL AND done_at IS NULL`, [lead.id, at]);

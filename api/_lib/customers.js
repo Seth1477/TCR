@@ -6,7 +6,7 @@ const time = require('./time');
 const crm = require('./crm');
 const quotes = require('./quotes');
 
-const WON = ['accepted', 'booked', 'completed'];
+const { WON } = require('./steps');
 
 const keysOf = (l) => [
   l.phone_digits.length >= 7 && `p:${l.phone_digits}`,

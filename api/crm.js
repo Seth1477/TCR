@@ -6,6 +6,7 @@ const mail = require('./_lib/mail');
 const crm = require('./_lib/crm');
 const quotes = require('./_lib/quotes');
 const customers = require('./_lib/customers');
+const ads = require('./_lib/ads');
 const { STAGES, STEPS, SERVICES } = require('./_lib/steps');
 
 // What the browser gets. The unsubscribe token stays on the server.
@@ -22,6 +23,7 @@ const actions = {
     const settings = await crm.getSettings();
     return {
       today, stages, failed, automation_enabled: settings.automation_enabled,
+      unpriced: await ads.unpriced(),
       tasks: await crm.dueTasks(today), jobs: await crm.comingJobs(today, time.addDays(today, 14)),
     };
   },
@@ -119,8 +121,11 @@ const actions = {
     return {
       settings: { ...settings, steps: undefined }, sends_from: process.env.GMAIL_USER || '',
       steps: crm.stepsFor(settings).map((s) => ({ ...s, changed: Boolean(settings.steps[s.key]) })),
+      ads: await ads.status(),
     };
   },
+  // The password is only ever shown here, once. A new one replaces the old.
+  async ads_login() { return ads.newLogin(); },
   async settings_save({ patch }) { await crm.saveSettings(patch || {}); return actions.settings(); },
 
   // Sends one message to the business inbox so the wording can be checked for real.
@@ -137,10 +142,10 @@ const actions = {
 
   async export() {
     const { rows } = await db.query(`SELECT ${crm.LEAD} FROM leads ORDER BY id`);
-    const cols = ['id', 'inquiry_at', 'name', 'phone', 'email', 'city', 'address', 'service', 'property', 'message', 'source', 'stage', 'amount', 'job_date', 'job_window', 'lost_reason', 'click_type', 'click_id'];
+    const cols = ['id', 'inquiry_at', 'name', 'phone', 'email', 'city', 'address', 'service', 'property', 'message', 'source', 'stage', 'amount', 'job_date', 'job_window', 'sale_date', 'lost_reason', 'click_type', 'click_id'];
     // A leading = + - @ would run as a formula when the file is opened in Excel.
     const cell = (v) => { const s = String(v == null ? '' : v); return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; };
-    const body = rows.map((l) => cols.map((c) => cell(c === 'inquiry_at' ? time.localDate(l.inquiry_at) : c === 'amount' ? (l.amount_cents == null ? '' : (l.amount_cents / 100).toFixed(2)) : l[c])).join(','));
+    const body = rows.map((l) => cols.map((c) => cell(c === 'inquiry_at' ? time.localDate(l.inquiry_at) : c === 'amount' ? (l.amount_cents == null ? '' : (l.amount_cents / 100).toFixed(2)) : c === 'sale_date' ? (l.won_at ? time.localDate(l.won_at) : '') : l[c])).join(','));
     return { csv: [cols.join(','), ...body].join('\r\n') };
   },
 };

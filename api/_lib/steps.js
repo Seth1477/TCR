@@ -12,6 +12,9 @@ const STAGES = [
   { key: 'lost', label: 'Lost' },
 ];
 
+// A lead in one of these stages is a sale.
+const WON = ['accepted', 'booked', 'completed'];
+
 // type  email: sent to the customer.   task: a call/text reminder for you.
 //       quote: the email a quote goes out in. Only ever sent when you press Send.
 // from  stage: `days` after the lead entered the stage.   job: relative to the job date.
@@ -242,4 +245,4 @@ const AUTO_QUIET_STAGES = ['contacted', 'quoted'];
 const SERVICES = ['Brush Removal', 'Tree Removal', 'Concrete Removal', 'Multiple Services', 'Not Sure'];
 const SERVICE_WORDS = { 'Brush Removal': 'brush removal', 'Tree Removal': 'tree removal', 'Concrete Removal': 'concrete removal' };
 
-module.exports = { STAGES, STEPS, SERVICES, SERVICE_WORDS, QUIET_AFTER_LAST_STEP, AUTO_QUIET_STAGES };
+module.exports = { STAGES, WON, STEPS, SERVICES, SERVICE_WORDS, QUIET_AFTER_LAST_STEP, AUTO_QUIET_STAGES };
