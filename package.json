@@ -1,7 +1,7 @@
 {
   "scripts": {
     "dev": "node dev/server.js",
-    "test": "node --test --test-isolation=none dev/forms.test.js dev/followups.test.js dev/booking.test.js dev/admin.test.js dev/quotes.test.js dev/pdf.test.js"
+    "test": "node --test --test-isolation=none dev/forms.test.js dev/followups.test.js dev/booking.test.js dev/admin.test.js dev/quotes.test.js dev/pdf.test.js dev/customers.test.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

@@ -5,6 +5,7 @@ const auth = require('./_lib/auth');
 const mail = require('./_lib/mail');
 const crm = require('./_lib/crm');
 const quotes = require('./_lib/quotes');
+const customers = require('./_lib/customers');
 const { STAGES, STEPS, SERVICES } = require('./_lib/steps');
 
 // What the browser gets. The unsubscribe token stays on the server.
@@ -30,12 +31,19 @@ const actions = {
     return { leads: rows.map(view) };
   },
 
+  async customers() { return { customers: await customers.list() }; },
+  async customer({ id }) {
+    const d = await customers.get(id);
+    return { ...d, leads: d.leads.map(view) };
+  },
+
   async lead({ id }) {
     const lead = await crm.getLead(id);
     const settings = await crm.getSettings();
     const q = (sql) => db.query(sql, [lead.id]).then((r) => r.rows);
     return {
       lead: view(lead),
+      customer_jobs: (await customers.jobsFor(lead.id)).length,
       events: await q(`SELECT id, at, kind, body, data FROM events WHERE lead_id = $1 ORDER BY at DESC, id DESC`),
       messages: await q(`SELECT id, status, subject, body, note, at FROM messages WHERE lead_id = $1 ORDER BY at DESC, id DESC`),
       tasks: await q(`SELECT id, title, suggested_text, due_date::text AS due_date, done_at FROM tasks WHERE lead_id = $1 AND done_at IS NULL ORDER BY due_date, id`),

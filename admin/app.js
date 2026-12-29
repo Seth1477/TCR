@@ -2,7 +2,7 @@
 // Lead data comes from a public form, so it is only ever added to the page as
 // text (never as HTML).
 const app = document.getElementById('app');
-const state = { meta: null, stage: 'new', search: '' };
+const state = { meta: null, stage: 'new', search: '', who: 'all', sort: 'recent', findWho: '' };
 
 function h(tag, props, ...kids) {
   const el = document.createElement(tag);
@@ -102,23 +102,27 @@ function frame(tab, ...kids) {
   app.replaceChildren(
     h('header', { class: 'bar' }, h('div', { class: 'bar__in' },
       h('a', { class: 'bar__name', href: '#today' }, 'TCR Leads'),
-      h('nav', { class: 'tabs', 'aria-label': 'Sections' }, link('today', 'Today'), link('leads', 'Leads'), link('messages', 'Messages'), link('settings', 'Settings')),
-      h('button', { class: 'btn btn--light', onclick: addLead }, 'Add lead'))),
+      h('nav', { class: 'tabs', 'aria-label': 'Sections' }, link('today', 'Today'), link('leads', 'Leads'), link('customers', 'Customers'), link('messages', 'Messages'), link('settings', 'Settings')),
+      h('button', { class: 'btn btn--light', onclick: () => addLead() }, 'Add lead'))),
     h('main', {}, kids));
 }
 
 const emailsOff = () => h('div', { class: 'note' }, h('span', {}, 'Automatic customer emails are off. Leads are being saved, but nobody is getting a reply or follow-up from the system.'), h('a', { href: '#settings' }, 'Turn them on'));
 
 // ------------------------------------------------------------ today
-async function today() {
+async function today(quiet) {
   const o = await api('overview');
+  if (quiet && !canRefresh('today')) return;
   const at = (k) => o.stages.find((s) => s.stage === k) || { n: 0, cents: 0 };
-  const count = (key, label) => h('a', { href: '#leads', onclick: () => { state.stage = key; } }, h('b', {}, String(at(key).n)), label, at(key).cents ? h('span', { class: 'muted' }, ` · ${money(at(key).cents)}`) : null);
+  const toStage = (key) => ({ href: '#leads', onclick: () => { state.stage = key; state.search = ''; } });
+  const count = (key, label) => h('a', toStage(key), h('b', {}, String(at(key).n)), label, at(key).cents ? h('span', { class: 'muted' }, ` · ${money(at(key).cents)}`) : null);
+  const ended = ['quiet', 'lost'].filter((k) => at(k).n);
   frame('today',
     h('div', { class: 'head' }, h('h1', {}, new Date(`${o.today}T12:00:00`).toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }))),
     !o.automation_enabled && emailsOff(),
     o.failed.length > 0 && h('div', { class: 'note note--bad' }, h('span', {}, `${o.failed.length} ${o.failed.length === 1 ? 'email' : 'emails'} didn't go out this week: `, o.failed.slice(0, 5).map((f, i) => [i ? ', ' : '', h('a', { href: `#lead/${f.lead_id}` }, nameOf(f))]))),
-    h('div', { class: 'counts' }, count('new', 'New'), count('contacted', 'Contacted'), count('quoted', 'Quotes out'), count('accepted', 'Accepted'), count('booked', 'Booked')),
+    h('div', { class: 'counts counts--6' }, count('new', 'New'), count('contacted', 'Contacted'), count('quoted', 'Quotes out'), count('accepted', 'Accepted'), count('booked', 'Booked'), count('completed', 'Completed')),
+    ended.length > 0 && h('p', { class: 'small muted under' }, 'Not counted above: ', ended.map((k, i) => [i ? ', ' : '', h('a', toStage(k), `${at(k).n} ${stageLabel(k).toLowerCase()}`)])),
     h('section', { class: 'card' }, h('h2', {}, 'Call or text'),
       o.tasks.length ? h('ul', { class: 'list' }, o.tasks.map((t) => h('li', {},
         h('div', { class: 'list__main' }, h('a', { href: `#lead/${t.lead_id}` }, t.title),
@@ -134,8 +138,9 @@ async function today() {
 }
 
 // ------------------------------------------------------------ pipeline
-async function leads() {
+async function leads(quiet) {
   const { leads: all } = await api('leads');
+  if (quiet && !canRefresh('leads')) return;
   const board = h('div', { class: 'board' });
   const chips = h('div', { class: 'chips' });
   const draw = () => {
@@ -171,7 +176,7 @@ async function lead(id) {
   const err = h('p', { class: 'err' });
 
   frame('leads',
-    h('p', {}, h('a', { href: '#leads' }, 'All leads')),
+    h('p', { class: 'crumbs' }, h('a', { href: '#leads' }, 'All leads'), h('a', { href: `#customer/${l.id}` }, d.customer_jobs > 1 ? `All ${d.customer_jobs} jobs for this customer` : 'Customer page')),
     h('div', { class: 'head' }, h('div', {}, h('h1', {}, nameOf(l)), h('p', { class: 'muted' }, [l.service, l.city, `asked ${when(l.inquiry_at)}`, l.source].filter(Boolean).join(' · '))),
       h('div', { class: 'row' }, callBtn(l.phone), textBtn(l.phone), l.email && h('a', { class: 'btn btn--plain', href: `mailto:${encodeURIComponent(l.email).replace('%40', '@')}` }, 'Email'))),
     h('section', { class: 'card' }, h('h2', {}, 'Stage'),
@@ -207,13 +212,95 @@ async function lead(id) {
         }) }, 'Delete lead'))));
 }
 
-function eventRow(e) {
-  const title = { inquiry: e.data && e.data.repeat ? 'Sent the form again' : 'First contact', note: 'Note', stage: '', task: '', quote: '' }[e.kind];
-  return h('li', {}, h('time', {}, when(e.at)), title && h('b', {}, title), h('div', { class: 'pre' }, e.body || (e.kind === 'inquiry' ? 'No message left.' : '')));
+// ------------------------------------------------------------ customers
+const tile = (big, label) => h('div', {}, h('b', {}, big), label);
+const stageTag = (k) => h('span', { class: `tag${k === 'completed' ? ' tag--good' : ['quiet', 'lost'].includes(k) ? ' tag--off' : ''}` }, stageLabel(k));
+const jobs = (n) => `${n} ${n === 1 ? 'job' : 'jobs'}`;
+const WHO = [['all', 'Everyone', () => true], ['hired', 'Hired us', (c) => c.won_jobs > 0], ['quoted', 'Quote out', (c) => c.quoted_jobs > 0], ['repeat', 'More than one job', (c) => c.jobs > 1]];
+const SORT = { recent: ['Latest activity', (a, b) => new Date(b.last_at) - new Date(a.last_at)], value: ['Most work won', (a, b) => b.won_cents - a.won_cents], name: ['Name', (a, b) => nameOf(a).localeCompare(nameOf(b))] };
+
+async function customers(quiet) {
+  const { customers: all } = await api('customers');
+  if (quiet && !canRefresh('customers')) return;
+  const total = (k) => all.reduce((t, c) => t + c[k], 0);
+  const chips = h('div', { class: 'chips chips--on', role: 'group', 'aria-label': 'Show' });
+  const list = h('div', {});
+  const cell = (label, ...kids) => h('td', { 'data-label': label }, kids);
+  const draw = () => {
+    const q = state.findWho.toLowerCase().trim();
+    const qd = q.replace(/\D/g, '');
+    const hit = (c) => !q || [c.name, c.email, c.city, c.address, ...c.services].some((v) => v.toLowerCase().includes(q)) || (qd.length > 2 && c.phone.replace(/\D/g, '').includes(qd));
+    const found = all.filter(hit);
+    const rows = found.filter(WHO.find(([k]) => k === state.who)[2]).sort(SORT[state.sort][1]);
+    chips.replaceChildren(...WHO.map(([k, label, test]) => h('button', { type: 'button', 'aria-pressed': String(state.who === k), onclick: () => { state.who = k; draw(); } }, `${label} ${found.filter(test).length}`)));
+    list.replaceChildren(rows.length ? h('table', { class: 'tbl' },
+      h('thead', {}, h('tr', {}, ['Customer', 'Jobs', 'Now', 'Work won', 'Quotes out', 'Last activity'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', {}, rows.map((c) => h('tr', {},
+        h('td', {}, h('a', { href: `#customer/${c.id}` }, nameOf(c)), h('div', { class: 'small muted' }, [c.name && (c.phone || c.email), c.city].filter(Boolean).join(' · '))),
+        cell('Jobs', String(c.jobs)), cell('Now', stageTag(c.stage), c.next_job && h('div', { class: 'small muted' }, day(c.next_job))),
+        cell('Work won', c.won_cents ? money(c.won_cents) : '–'), cell('Quotes out', c.quoted_cents ? money(c.quoted_cents) : '–'),
+        cell('Last activity', ago(c.last_at).replace(/^./, (x) => x.toUpperCase()))))))
+      : h('p', { class: 'card muted' }, all.length ? 'Nobody matches.' : 'No customers yet. Everyone who fills in the website form or is added as a lead shows up here.'));
+  };
+  draw();
+  frame('customers', h('div', { class: 'head' }, h('h1', {}, 'Customers'),
+    h('div', { class: 'finders' }, h('input', { class: 'search', type: 'search', placeholder: 'Name, phone, city…', 'aria-label': 'Search customers', value: state.findWho, oninput: (e) => { state.findWho = e.target.value; draw(); } }),
+      h('select', { 'aria-label': 'Sort by', value: state.sort, onchange: (e) => { state.sort = e.target.value; draw(); } }, Object.entries(SORT).map(([k, [label]]) => h('option', { value: k }, label))))),
+  h('div', { class: 'counts counts--4' }, tile(String(all.length), all.length === 1 ? 'Customer' : 'Customers'), tile(money(total('won_cents')), 'Work won'), tile(money(total('done_cents')), 'Finished'), tile(money(total('quoted_cents')), 'Quotes out')),
+  chips, list);
 }
-function messageRow(m) {
-  if (m.status === 'skipped') return h('li', { class: 'muted' }, h('time', {}, when(m.at)), `Not sent: ${m.subject}. ${m.note}.`);
-  return h('li', {}, h('time', {}, when(m.at)), h('details', {}, h('summary', {}, `Email: ${m.subject} `, m.status !== 'sent' && h('span', { class: `tag ${m.status === 'failed' ? 'tag--bad' : ''}` }, m.status === 'failed' ? 'Failed' : 'Sending')), m.note && h('p', { class: 'small' }, m.note), h('div', { class: 'pre' }, m.body)));
+
+async function customer(id) {
+  const d = await api('customer', { id });
+  const c = d.customer;
+  const many = d.leads.length > 1;
+  // With several jobs, each line says which job it belongs to.
+  const jobName = (l) => [l.service || 'Job', l.address || l.city].filter(Boolean).join(', ');
+  const jobLink = (leadId) => many && h('div', { class: 'small' }, h('a', { href: `#lead/${leadId}` }, jobName(d.leads.find((l) => l.id === leadId))));
+  const history = [...d.events.map((e) => ({ at: e.at, row: () => eventRow(e, jobLink(e.lead_id)) })), ...d.messages.map((m) => ({ at: m.at, row: () => messageRow(m, jobLink(m.lead_id)) }))]
+    .sort((a, b) => new Date(b.at) - new Date(a.at));
+  const line = (label, values, link) => values.length > 0 && [h('dt', {}, label), h('dd', {}, values.map((v) => h('div', {}, link ? h('a', { href: link(v) }, v) : v)))];
+  const mailto = (e) => `mailto:${encodeURIComponent(e).replace('%40', '@')}`;
+  const booked = d.leads.filter((l) => l.stage === 'booked' && l.job_date).sort((a, b) => a.job_date.localeCompare(b.job_date));
+
+  frame('customers',
+    h('p', { class: 'crumbs' }, h('a', { href: '#customers' }, 'All customers')),
+    h('div', { class: 'head' }, h('div', {}, h('h1', {}, nameOf(c)), h('p', { class: 'muted' }, [c.city, `first contact ${when(c.first_at)}`].filter(Boolean).join(' · '))),
+      h('div', { class: 'row' }, callBtn(c.phone), textBtn(c.phone), c.email && h('a', { class: 'btn btn--plain', href: mailto(c.email) }, 'Email'),
+        h('button', { class: 'btn btn--plain', onclick: () => addLead({ name: c.name, phone: c.phone, email: c.email, city: c.city, source: 'Repeat customer' }) }, 'New job'))),
+    h('div', { class: 'counts counts--4' }, tile(String(c.jobs), c.jobs === 1 ? 'Job' : 'Jobs'), tile(money(c.won_cents), `Work won (${jobs(c.won_jobs)})`), tile(money(c.done_cents), `Finished (${jobs(c.done_jobs)})`), tile(money(c.quoted_cents), `Quotes out (${jobs(c.quoted_jobs)})`)),
+    h('div', { class: 'cols' },
+      h('div', {},
+        h('section', { class: 'card' }, h('h2', {}, 'Jobs'), h('ul', { class: 'list' }, d.leads.map((l) => h('li', {},
+          h('div', { class: 'list__main' }, h('a', { href: `#lead/${l.id}` }, jobName(l)),
+            h('div', { class: 'small muted' }, [`Asked ${when(l.inquiry_at)}`, l.job_date && ['booked', 'completed'].includes(l.stage) && `job date ${day(l.job_date)}`, l.stage === 'lost' && l.lost_reason].filter(Boolean).join(' · '))),
+          h('div', { class: 'row' }, l.amount_cents != null && h('b', {}, money(l.amount_cents)), stageTag(l.stage)))))),
+        h('section', { class: 'card' }, h('h2', {}, 'History'), h('ul', { class: 'time' }, history.map((x) => x.row())))),
+      h('div', {},
+        h('section', { class: 'card' }, h('h2', {}, 'Contact details'), h('dl', { class: 'facts' },
+          line('Phone', c.phones, (v) => `tel:${tel(v)}`), line('Email', c.emails, mailto), line('Address', c.addresses)),
+        h('p', { class: 'small muted' }, 'To change these, open a job and edit its details.')),
+        h('section', { class: 'card' }, h('h2', {}, 'Coming up'),
+          booked.length > 0 && h('ul', { class: 'time' }, booked.map((l) => h('li', {}, h('time', {}, day(l.job_date)), h('a', { href: `#lead/${l.id}` }, `Job: ${jobName(l)}`), l.job_window && `, ${l.job_window}`))),
+          d.tasks.length > 0 && h('ul', { class: 'time' }, d.tasks.map((t) => h('li', {}, h('time', {}, day(t.due_date)), h('div', {}, t.title), h('div', { class: 'row' }, t.suggested_text && textBtn(c.phone, t.suggested_text),
+            h('button', { class: 'btn btn--plain', onclick: act(async () => { await api('task_done', { id: t.id }); toast('Marked done'); await customer(id); }) }, 'Done'))))),
+          !booked.length && !d.tasks.length && h('p', { class: 'muted' }, 'Nothing scheduled.')),
+        h('section', { class: 'card' }, h('h2', {}, 'Quotes'),
+          d.quotes.length ? h('ul', { class: 'time' }, d.quotes.map((q) => {
+            const [label, cls] = q.expired ? ['Expired', 'tag--warn'] : QUOTE_TAGS[q.status];
+            return h('li', {}, h('div', { class: 'quote__top' }, h('a', { href: `#lead/${q.lead_id}` }, h('b', {}, `${q.number}: ${money(q.total_cents)}`)), h('span', { class: `tag ${cls}` }, label)),
+              h('div', { class: 'small muted' }, q.sent_at ? `Sent ${when(q.sent_at)}` : 'Not sent yet'),
+              q.file && h('a', { class: 'small', href: `/quote/${q.link.split('/quote/')[1]}pdf/`, target: '_blank', rel: 'noopener' }, q.file.name));
+          })) : h('p', { class: 'muted' }, 'No quotes yet. Open a job to send one.')))));
+}
+
+function eventRow(e, job) {
+  const title = { inquiry: e.data && e.data.repeat ? 'Sent the form again' : 'First contact', note: 'Note', stage: '', task: '', quote: '' }[e.kind];
+  return h('li', {}, h('time', {}, when(e.at)), job, title && h('b', {}, title), h('div', { class: 'pre' }, e.body || (e.kind === 'inquiry' ? 'No message left.' : '')));
+}
+function messageRow(m, job) {
+  if (m.status === 'skipped') return h('li', { class: 'muted' }, h('time', {}, when(m.at)), job, `Not sent: ${m.subject}. ${m.note}.`);
+  return h('li', {}, h('time', {}, when(m.at)), job, h('details', {}, h('summary', {}, `Email: ${m.subject} `, m.status !== 'sent' && h('span', { class: `tag ${m.status === 'failed' ? 'tag--bad' : ''}` }, m.status === 'failed' ? 'Failed' : 'Sending')), m.note && h('p', { class: 'small' }, m.note), h('div', { class: 'pre' }, m.body)));
 }
 
 // ------------------------------------------------------------ quotes
@@ -468,15 +555,15 @@ function moveDialog(l, stage, blocked, done) {
 const reminderDialog = (l, done) => dialog('Add a reminder', 'Add reminder', [field('Remind me to', 'title', '', { required: true, placeholder: 'Call back after 4 pm' }), field('On', 'due_date', '', { type: 'date', required: true })],
   async (form) => { await api('task_add', { id: l.id, ...data(form) }); await done(); });
 
-const addLead = () => dialog('Add a lead', 'Add lead', [
-  h('div', { class: 'two' }, field('Name', 'name', '', { required: true }), field('Phone', 'phone', '', { type: 'tel' }), field('Email', 'email', '', { type: 'email' }), field('City or area', 'city', ''),
-    choose('Service', 'service', '', serviceOptions()), choose('How did they reach you?', 'source', 'Phone call', ['Phone call', 'Text message', 'Referral', 'Repeat customer', 'Facebook', 'Google Business Profile', 'Other'])),
+const addLead = (c) => dialog(c ? `New job for ${nameOf(c)}` : 'Add a lead', c ? 'Add job' : 'Add lead', [
+  h('div', { class: 'two' }, field('Name', 'name', c && c.name, { required: true }), field('Phone', 'phone', c && c.phone, { type: 'tel' }), field('Email', 'email', c && c.email, { type: 'email' }), field('City or area', 'city', c && c.city),
+    choose('Service', 'service', '', serviceOptions()), choose('How did they reach you?', 'source', c ? c.source : 'Phone call', ['Phone call', 'Text message', 'Referral', 'Repeat customer', 'Facebook', 'Google Business Profile', 'Other'])),
   field('What they need', 'message', '', { rows: 3 }),
   check('Email them the "We got your request" reply', 'notify', false, 'Only works if you added an email address and automatic emails are on.'),
 ], async (form) => {
   const f = data(form);
   const { id, repeat } = await api('create', { ...f, notify: Boolean(f.notify) });
-  toast(repeat ? 'Added to the lead they already have' : 'Lead added');
+  toast(repeat ? 'Added to the lead they already have' : c ? 'Job added' : 'Lead added');
   location.hash = `#lead/${id}`;
 });
 
@@ -536,10 +623,12 @@ async function settings() {
 }
 
 // ------------------------------------------------------------ routing
+const pageNow = () => location.hash.slice(1).split('/')[0] || 'today';
+const canRefresh = (page) => pageNow() === page && !document.querySelector('dialog[open]');
 async function route() {
   const [page, id] = location.hash.slice(1).split('/');
-  const pages = { today, leads, messages, settings, lead: () => lead(Number(id)), quote: () => quoteEditor(Number(id)), newquote: () => quoteEditor(null, Number(id)) };
-  try { await (pages[page] || today)(); window.scrollTo(0, 0); } catch (err) {
+  const pages = { today: () => today(), leads: () => leads(), customers: () => customers(), customer: () => customer(Number(id)), messages, settings, lead: () => lead(Number(id)), quote: () => quoteEditor(Number(id)), newquote: () => quoteEditor(null, Number(id)) };
+  try { await (pages[page] || pages.today)(); window.scrollTo(0, 0); } catch (err) {
     if (err instanceof SignInNeeded) return;
     frame(page, h('div', { class: 'note note--bad' }, h('span', {}, err.message), h('button', { class: 'btn btn--plain', onclick: route }, 'Try again')));
   }
@@ -551,5 +640,20 @@ async function start() {
   }
   await route();
 }
+// Coming back to the tab brings the numbers up to date, and so does clicking the
+// section you're already in. No timer: it would keep the free database awake all day.
+let checked = 0;
+async function freshen() {
+  const page = { today, leads, customers }[pageNow()];
+  if (!page || !state.meta || document.hidden || Date.now() - checked < 5000 || !canRefresh(pageNow())) return;
+  checked = Date.now();
+  try { await page(true); } catch { /* offline for a moment: keep showing what's there */ }
+}
+document.addEventListener('visibilitychange', freshen);
+window.addEventListener('focus', freshen);
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="#"]');
+  if (a && a.getAttribute('href') === location.hash && state.meta) { e.preventDefault(); route(); }
+});
 window.addEventListener('hashchange', () => { document.querySelectorAll('dialog').forEach((d) => d.close()); if (state.meta) route(); });
 start();
