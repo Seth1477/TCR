@@ -10,6 +10,9 @@ const { WON } = require('./steps');
 const CONVERSION = 'Closed Sale'; // must match the conversion action's name in Google Ads
 const CLICK_DAYS = 90; // Google ignores sales older than this after the click
 const USER = 'googleads';
+// Google can't set up or read a file with no rows in it, so until there is a real
+// sale it carries this one. The click ID isn't real, so Google can't count it.
+const SAMPLE = 'SAMPLE_ROW_NOT_A_REAL_CLICK';
 
 const hash = (v) => crypto.createHash('sha256').update(String(v)).digest();
 
@@ -39,6 +42,7 @@ async function csv() {
   const lines = (await sales())
     .filter((r) => cell(r.click_id))
     .map((r) => [r.click_id, CONVERSION, stamp(r.won_at), (r.amount_cents / 100).toFixed(2), 'CAD'].join(','));
+  if (!lines.length) lines.push([SAMPLE, CONVERSION, stamp(time.now()), '1.00', 'CAD'].join(','));
   return ['Google Click ID,Conversion Name,Conversion Time,Conversion Value,Conversion Currency', ...lines].join('\r\n') + '\r\n';
 }
 

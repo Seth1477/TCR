@@ -12,6 +12,10 @@ test('sales file: locked until a login exists, lists only priced ad sales', asyn
   assert.equal((await get('googleads', 'guess')).status, 401);
   assert.equal((await get('someone', login.password)).status, 401);
   assert.equal((await get()).status, 401);
+  const empty = (await get('googleads', login.password)).body.trim().split('\r\n');
+  assert.equal(empty.length, 2, 'a file with no sales still has a row for Google to read');
+  assert.match(empty[1], /^SAMPLE_ROW_NOT_A_REAL_CLICK,Closed Sale,/);
+  assert.equal((await ads.status()).ready, 0);
 
   const ad = (n, extra) => newLead({ name: `Ad ${n}`, phone: `780555020${n}`, email: `ad${n}@example.test`, click_type: 'gclid', click_id: `click-${n}`, ...extra });
   const sold = await ad(1);
