@@ -16,6 +16,18 @@ const CONSENT_DAYS = 180;
 const GRACE_DAYS = 3;
 const MAX_ATTEMPTS = 3;
 const MAX_ACKS_PER_HOUR = 30;
+// An auto-reply that lands the instant a form is sent reads like a robot.
+const ACK_DELAY_MS = 30000;
+
+// Runs a job after the delay without holding up the form: Vercel keeps the
+// function alive once the response has gone. Anywhere else (tests, the local
+// server) it runs straight away.
+let later = async (job) => {
+  if (!process.env.VERCEL) return job();
+  const { waitUntil } = require('@vercel/functions');
+  waitUntil(new Promise((resolve) => setTimeout(resolve, ACK_DELAY_MS)).then(job)
+    .catch((err) => console.error('Delayed auto-reply failed:', err)));
+};
 
 class UserError extends Error {}
 
@@ -218,7 +230,15 @@ async function recordLead(input) {
 async function intake(input) {
   if (!db.configured()) return { stored: false };
   const { lead, repeat } = await recordLead(input);
-  if (!repeat) await runSteps(lead, { immediate: true });
+  if (!repeat) {
+    // Your call reminder is set up now. The customer's reply waits a moment, and
+    // the lead is read again first in case it was changed or deleted meanwhile.
+    await runSteps(lead, { immediate: true, emails: false });
+    await later(async () => {
+      const current = await getLead(lead.id);
+      if (current.stage === 'new') await runSteps(current, { immediate: true });
+    });
+  }
   return { stored: true, id: lead.id, repeat };
 }
 
@@ -372,7 +392,7 @@ async function currentQuote(leadId) {
 
 // Runs every step that is due for one lead. `immediate` is the moment a lead comes
 // in or changes stage; otherwise this is the daily run.
-async function runSteps(lead, { immediate = false, notify = true, settings } = {}) {
+async function runSteps(lead, { immediate = false, notify = true, settings, emails: sendEmails = true } = {}) {
   settings = settings || (await getSettings());
   const today = time.today();
   const steps = stepsFor(settings).filter((s) => s.stage === lead.stage && s.enabled);
@@ -391,7 +411,7 @@ async function runSteps(lead, { immediate = false, notify = true, settings } = {
   }
 
   const emails = steps.filter((s) => s.type === 'email');
-  if (!emails.length) return done;
+  if (!sendEmails || !emails.length) return done;
   const instant = (s) => s.from === 'stage' && s.days === 0;
   if (immediate && !notify) {
     for (const step of emails.filter(instant)) await markSkipped(lead, step, 'You chose not to send it');
@@ -543,5 +563,5 @@ async function unsubscribe(token) {
 
 module.exports = {
   UserError, LEAD, line, block, isEmail, money, quoteLink, intake, recordLead, updateLead, moveLead, getLead, logEvent, runSteps, runDaily, upcoming, getSettings,
-  saveSettings, stepsFor, variables, render, renderSubject, emailBlock, dueTasks, comingJobs, unsubscribe,
+  saveSettings, useDelay(fn) { later = fn; }, stepsFor, variables, render, renderSubject, emailBlock, dueTasks, comingJobs, unsubscribe,
 };

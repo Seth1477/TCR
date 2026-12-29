@@ -1,5 +1,5 @@
 const { test } = require('node:test');
-const { assert, call, crm, contact, leadApi, admin, at, form, fresh } = require('./setup');
+const { assert, call, crm, contact, leadApi, admin, at, form, fresh, on } = require('./setup');
 
 test('contact form: notifies you, stores the lead, replies to the customer', async () => {
   const h = await fresh();
@@ -80,4 +80,17 @@ test('auto-reply cannot be used to spam: names are cleaned and volume is capped'
   for (let i = 0; i < 40; i++) await call(leadApi, { body: { name: 'Al', phone: `7805550${200 + i}`, email: `v${i}@example.test` } });
   assert.equal(h.toCustomer().length, 30);
   assert.equal((await h.leads()).length, 41);
+});
+
+test('the auto-reply waits: the form is answered first, the reminder is already set', async () => {
+  const h = await fresh(on);
+  let job;
+  crm.useDelay(async (j) => { job = j; });
+  assert.equal((await call(contact, { body: form })).status, 200);
+  assert.deepEqual(h.toCustomer(), []);
+  assert.equal((await h.pg.query('SELECT * FROM tasks')).rows.length, 1);
+  await job();
+  assert.equal(h.toCustomer().length, 1);
+  await job();
+  assert.equal(h.toCustomer().length, 1, 'never twice');
 });

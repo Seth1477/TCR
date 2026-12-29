@@ -2,6 +2,12 @@
   "cleanUrls": true,
   "trailingSlash": true,
   "functions": {
+    "api/contact.js": {
+      "maxDuration": 60
+    },
+    "api/lead.js": {
+      "maxDuration": 60
+    },
     "api/cron.js": {
       "maxDuration": 60
     }
