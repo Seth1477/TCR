@@ -64,7 +64,11 @@
   <link rel="stylesheet" href="/css/brush.css">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://tcrremoval.com/"}, {"@type": "ListItem", "position": 2, "name": "Brush Removal", "item": "https://tcrremoval.com/brush-removal/"}]}</script>
 </head>
-<body>
+<body class="has-video">
+
+<!-- BACKGROUND VIDEO: silent, sits behind the whole page. js/brush.js picks the phone or desktop file. -->
+<div class="bg-video" aria-hidden="true"><video muted loop playsinline preload="none" tabindex="-1"></video></div>
+<button type="button" class="bg-video__pause" aria-label="Pause background video" hidden>❚❚</button>
 
 <!-- HEADER -->
 <header class="site-header">
@@ -100,7 +104,7 @@
 
 <!-- HERO -->
 <section class="hero hero--brush">
-  <div class="hero__inner hero__inner--split">
+  <div class="hero__inner">
     <div>
     <div class="hero__badge">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
@@ -128,17 +132,6 @@
       </div>
     </div>
     </div>
-    <figure class="wipe">
-      <div class="wipe__frame">
-        <img src="/images/jobs/overgrown-lot-before.jpg" alt="Edmonton yard buried in tall shrubs and waist-high grass" width="1200" height="800">
-        <span class="job__tag">Before</span>
-        <div class="wipe__after">
-          <img src="/images/jobs/overgrown-lot-after.jpg" alt="The same Edmonton yard after TCR cleared it" width="1200" height="800">
-          <span class="job__tag job__tag--after wipe__tag">After</span>
-        </div>
-      </div>
-      <figcaption>A real TCR job: overgrown lot, Edmonton</figcaption>
-    </figure>
   </div>
   <svg class="treeline" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60V46L10 15L21 43L34 21L47 44L55 8L63 42L76 23L89 46L96 13L104 50L116 14L129 44L137 14L146 45L153 32L160 46L171 12L182 44L193 15L205 47L213 33L221 47L234 22L247 45L256 13L266 49L277 8L288 50L299 6L311 46L322 33L334 50L344 19L354 48L365 19L377 49L386 13L396 46L407 32L418 42L426 7L434 49L445 22L456 50L470 28L485 47L494 27L503 45L511 19L519 45L533 14L547 44L559 19L572 47L582 34L592 47L600 32L609 42L619 14L630 45L638 16L647 44L658 20L670 42L677 17L685 43L696 29L708 47L715 16L722 46L734 10L746 48L754 15L762 45L776 15L790 44L801 18L812 44L824 24L836 42L848 7L861 49L870 17L880 47L891 24L903 43L917 12L931 48L941 9L951 42L958 7L966 44L975 25L984 42L998 24L1013 45L1025 7L1037 43L1052 15L1067 48L1077 21L1087 45L1097 20L1108 48L1122 7L1137 45L1150 20L1164 45L1177 32L1191 45L1205 12L1220 42V60Z"/></svg>
 </section>
