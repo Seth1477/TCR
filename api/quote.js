@@ -129,7 +129,7 @@ module.exports = async (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
-  let settings = { phone: '780-951-0017', mailing_address: '', gst_number: '' };
+  let settings = { phone: '587-570-5523', mailing_address: '', gst_number: '' };
   const missing = () => res.status(404).send(problem("That link didn't work", `Check that you have the whole link, or call or text ${settings.phone} and we'll send it again.`, settings));
   try {
     if (!db.configured()) return missing();

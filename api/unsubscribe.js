@@ -15,7 +15,7 @@ module.exports = async (req, res) => {
   // and they shouldn't be able to unsubscribe someone.
   if (req.method !== 'POST') {
     return res.status(200).send(page('Stop emails from TCR?', `
-      <p style="margin-bottom:24px;">You won't get any more automatic emails from us. You can still call or text 780-951-0017 any time.</p>
+      <p style="margin-bottom:24px;">You won't get any more automatic emails from us. You can still call or text 587-570-5523 any time.</p>
       <form method="POST"><button class="btn btn--green" type="submit">Stop these emails</button></form>`));
   }
   try {

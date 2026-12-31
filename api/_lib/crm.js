@@ -43,7 +43,7 @@ const DEFAULTS = {
   digest_enabled: true,
   sender_name: 'TCR Tree, Brush & Concrete Removal',
   sign_off: 'The TCR Team',
-  phone: '780-951-0017',
+  phone: '587-570-5523',
   mailing_address: '',
   review_link: '',
   gst_default: false, // whether new quotes start with 5% GST ticked
