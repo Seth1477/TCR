@@ -833,16 +833,26 @@ p:last-child { margin-bottom: 0; }
   font-size: 18px;
 }
 
-.reviews__grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 28px;
-  margin-top: 40px;
+/* Moving banner. js/reviews.js copies the set of reviews 3 times, so sliding
+   by a quarter of the track loops seamlessly. */
+.reviews__banner { margin-top: 32px; overflow-x: auto; }
+.reviews__banner.is-moving {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
 }
+.reviews__track { display: flex; width: max-content; }
+.is-moving .reviews__track { animation: reviews-slide 36s linear infinite; }
+.is-moving:hover .reviews__track,
+.is-paused .reviews__track { animation-play-state: paused; }
+@keyframes reviews-slide { to { transform: translateX(-25%); } }
 
 .review {
   display: flex;
   flex-direction: column;
+  flex: none;
+  width: 400px;
+  margin-right: 24px;
   background: var(--card-bg);
   border: 1px solid var(--light);
   border-radius: var(--radius);
@@ -853,7 +863,8 @@ p:last-child { margin-bottom: 0; }
 .review figcaption { margin-top: auto; font-size: 14px; color: var(--muted); }
 .review figcaption strong { display: block; font-size: 16px; color: var(--text); }
 
-.reviews__more { margin-top: 36px; text-align: center; }
+.reviews__more { margin-top: 32px; text-align: center; }
+.reviews__pause { margin-left: 18px; padding: 6px 0; font: inherit; font-size: 15px; font-weight: 600; color: var(--muted); background: none; border: 0; cursor: pointer; }
 
 .footer__reviews { display: inline-block; margin-top: 14px; font-size: 14px; font-weight: 600; color: var(--white); }
 .footer__reviews .stars { color: #f5b942; }
@@ -1019,7 +1030,6 @@ p:last-child { margin-bottom: 0; }
   .services-grid--three { grid-template-columns: 1fr; }
   .why-grid { grid-template-columns: 1fr 1fr; }
   .jobs--three,
-  .reviews__grid,
   .hero__inner--split { grid-template-columns: minmax(0, 1fr); }
   .jobs--three .job__photos { grid-template-columns: 1fr 1fr; }
   .hero__job { grid-template-columns: 1fr 1fr; }
@@ -1032,6 +1042,7 @@ p:last-child { margin-bottom: 0; }
 
 @media (max-width: 600px) {
   .section { padding: 56px 0; }
+  .review { width: 290px; margin-right: 16px; padding: 22px 20px 20px; font-size: 16px; }
   .hero { padding: 64px 0 56px; }
   .why-grid { grid-template-columns: 1fr; }
   .job__photos,
