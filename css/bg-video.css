@@ -1,0 +1,24 @@
+/* Background video, used on the brush and tree removal pages. The still picture is set on .bg-video in the page. */
+
+/* ---- Silent video behind the whole page; sections above it are see-through ---- */
+.bg-video { position: fixed; inset: 0; height: 100vh; height: 100lvh; z-index: -1; background: var(--green3) center / cover; }
+.bg-video video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.has-video .hero { background: linear-gradient(100deg, rgba(18,42,16,.86) 0%, rgba(18,42,16,.58) 55%, rgba(18,42,16,.38) 100%); }
+.bg-video--bright { filter: brightness(.7); } /* for footage with bright sky, so white text stays readable */
+.has-video .hero::before { display: none; }
+.has-video .section { padding: 64px 0; background: var(--white); }
+.has-video .section--light { background: var(--offwhite); }
+.has-video .section--dark { background: rgba(18,42,16,.62); }
+.has-video .cta-band { background: rgba(18,42,16,.6); }
+.has-video .section__sub { color: #4b5563; }
+.has-video .section--dark .section__sub { color: rgba(255,255,255,.88); }
+.bg-video__pause {
+  position: fixed; right: 12px; bottom: 12px; z-index: 50;
+  width: 38px; height: 38px; padding: 0; font: 600 11px/1 'Barlow', sans-serif; color: var(--white);
+  background: rgba(18,42,16,.78); border: 1px solid rgba(255,255,255,.35); border-radius: 40px; cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .has-video .hero { background: rgba(18,42,16,.66); }
+  .has-video .section { padding: 48px 0; }
+}

@@ -63,12 +63,13 @@
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/gallery.css">
   <link rel="stylesheet" href="/css/brush.css">
+  <link rel="stylesheet" href="/css/bg-video.css">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://tcrremoval.com/"}, {"@type": "ListItem", "position": 2, "name": "Brush Removal", "item": "https://tcrremoval.com/brush-removal/"}]}</script>
 </head>
 <body class="has-video">
 
-<!-- BACKGROUND VIDEO: silent, sits behind the whole page. js/brush.js picks the phone or desktop file. -->
-<div class="bg-video" aria-hidden="true"><video muted loop playsinline preload="none" tabindex="-1"></video></div>
+<!-- BACKGROUND VIDEO: silent, sits behind the whole page. js/bg-video.js picks the phone or desktop file. -->
+<div class="bg-video" style="background-image: url(/video/brush-mulching.jpg)" aria-hidden="true"><video muted loop playsinline preload="none" tabindex="-1" poster="/video/brush-mulching.jpg" data-large="/video/brush-mulching.mp4" data-small="/video/brush-mulching-sm.mp4"></video></div>
 <button type="button" class="bg-video__pause" aria-label="Pause background video" hidden>❚❚</button>
 
 <!-- HEADER -->
@@ -506,5 +507,6 @@
 <script src="/js/nav.js"></script>
 <script src="/js/reviews.js"></script>
 <script src="/js/brush.js"></script>
+<script src="/js/bg-video.js"></script>
 </body>
 </html>
