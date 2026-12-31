@@ -242,7 +242,7 @@ If there's something on your property you'd like gone, reply here or call {phone
 const QUIET_AFTER_LAST_STEP = 7;
 const AUTO_QUIET_STAGES = ['contacted', 'quoted'];
 
-const SERVICES = ['Brush Removal', 'Tree Removal', 'Concrete Removal', 'Multiple Services', 'Not Sure'];
-const SERVICE_WORDS = { 'Brush Removal': 'brush removal', 'Tree Removal': 'tree removal', 'Concrete Removal': 'concrete removal' };
+const SERVICES = ['Brush Removal', 'Land Clearing', 'Tree Removal', 'Concrete Removal', 'Multiple Services', 'Not Sure'];
+const SERVICE_WORDS = { 'Brush Removal': 'brush removal', 'Land Clearing': 'land clearing', 'Tree Removal': 'tree removal', 'Concrete Removal': 'concrete removal' };
 
 module.exports = { STAGES, WON, STEPS, SERVICES, SERVICE_WORDS, QUIET_AFTER_LAST_STEP, AUTO_QUIET_STAGES };

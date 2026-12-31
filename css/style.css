@@ -189,8 +189,9 @@ p:last-child { margin-bottom: 0; }
   font-size: 15px;
   font-weight: 600;
   color: rgba(255,255,255,.82);
-  padding: 8px 14px;
+  padding: 8px 10px;
   border-radius: 6px;
+  white-space: nowrap;
   transition: color .15s, background .15s;
 }
 
@@ -1018,8 +1019,8 @@ p:last-child { margin-bottom: 0; }
 
 /* ---- RESPONSIVE ---- */
 
-/* Five menu items need more room than the rest of the layout does */
-@media (max-width: 1060px) {
+/* Six menu items need more room than the rest of the layout does */
+@media (max-width: 1100px) {
   .header__nav,
   .header__phone { display: none; }
   .header__burger { display: flex; }
