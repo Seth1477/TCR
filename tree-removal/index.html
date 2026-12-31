@@ -61,6 +61,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/gallery.css">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://tcrremoval.com/"}, {"@type": "ListItem", "position": 2, "name": "Tree Removal", "item": "https://tcrremoval.com/tree-removal/"}]}</script>
 </head>
 <body>
@@ -150,25 +151,37 @@
   </div>
 </div>
 
-<!-- REAL JOBS -->
-<section class="section section--light" id="jobs">
+<!-- BEFORE AND AFTER: each frame changes by itself. The lot is a confirmed TCR job; the spruce photos came from Seth without job details, so its caption only describes the pictures. -->
+<section class="section section--dark" id="jobs">
   <div class="container">
     <div class="text-center">
-      <span class="section__label">Our Work</span>
+      <span class="section__label">Before &amp; After</span>
       <h2 class="section__heading">From Overgrown <em>To Open</em></h2>
-      <p class="section__sub">One of our own Edmonton jobs, before and after.</p>
+      <p class="section__sub">Watch each yard change.</p>
     </div>
-    <div class="jobs">
-      <article class="job">
-        <div class="job__photos">
-          <figure class="job__photo"><img src="/images/jobs/overgrown-lot-before.jpg" alt="Edmonton yard with tall shrubs, small trees and waist-high grass against the house" width="1200" height="800" loading="lazy" decoding="async"><figcaption class="job__tag">Before</figcaption></figure>
-          <figure class="job__photo"><img src="/images/jobs/overgrown-lot-after.jpg" alt="The same Edmonton yard after TCR cleared it, open from the house to the fence" width="1200" height="800" loading="lazy" decoding="async"><figcaption class="job__tag job__tag--after">After</figcaption></figure>
+    <div class="wipe-grid wipe-grid--two">
+      <figure class="wipe">
+        <div class="wipe__frame">
+          <img src="/images/examples/spruce-before.jpg" alt="Large spruce tree growing close to a house in a front yard" width="1000" height="1000" loading="lazy" decoding="async">
+          <span class="job__tag">Before</span>
+          <div class="wipe__after">
+            <img src="/images/examples/spruce-after.jpg" alt="Front yard with the spruce cut down to a stump and a trailer loaded with branches" width="1000" height="1000" loading="lazy" decoding="async">
+            <span class="job__tag job__tag--after wipe__tag">After</span>
+          </div>
         </div>
-        <div class="job__text">
-          <h3>Overgrown lot, Edmonton</h3>
-          <p>The shrubs and small trees had grown past the roofline and the grass was waist-high. We cut it all down and cleared the yard back to the fence.</p>
+        <figcaption><h3>Front yard spruce</h3><p>A big spruce taken down, with the branches loaded up to haul away.</p></figcaption>
+      </figure>
+      <figure class="wipe">
+        <div class="wipe__frame">
+          <img src="/images/jobs/overgrown-lot-before.jpg" alt="Edmonton yard with tall shrubs, small trees and waist-high grass against the house" width="1200" height="800" loading="lazy" decoding="async">
+          <span class="job__tag">Before</span>
+          <div class="wipe__after">
+            <img src="/images/jobs/overgrown-lot-after.jpg" alt="The same Edmonton yard after TCR cleared it, open from the house to the fence" width="1200" height="800" loading="lazy" decoding="async">
+            <span class="job__tag job__tag--after wipe__tag">After</span>
+          </div>
         </div>
-      </article>
+        <figcaption><h3>Overgrown lot, Edmonton</h3><p>One of our own jobs: shrubs and small trees cut down, yard cleared back to the fence.</p></figcaption>
+      </figure>
     </div>
   </div>
 </section>
