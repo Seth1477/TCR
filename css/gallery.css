@@ -1,4 +1,4 @@
-/* Self-changing before/after photos. Used on the concrete, brush and tree removal pages, on a dark section. */
+/* Self-changing before/after photos. Used on the home, concrete, brush and tree removal pages, on a dark section. */
 
 /* ---- Photo gallery: before and after change in the same frame ---- */
 .section--dark .section__heading em { color: #9dd494; }
@@ -24,6 +24,7 @@
 .wipe figcaption { margin-top: 14px; text-align: center; }
 .wipe h3 { margin-bottom: 2px; }
 .wipe p { font-size: 16px; line-height: 1.5; color: rgba(255,255,255,.85); }
+.wipe .service-card__cta { margin-top: 8px; color: #9dd494; }
 @media (max-width: 800px) {
   /* Phones: swipe sideways through the photos instead of scrolling past each one */
   .wipe-grid {

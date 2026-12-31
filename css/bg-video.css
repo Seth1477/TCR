@@ -13,6 +13,7 @@
 .has-video .section { padding: 64px 0; background: var(--white); }
 .has-video .section--light { background: var(--offwhite); }
 .has-video .section--dark { background: rgba(18,42,16,.62); }
+.has-video .why-card { color: var(--text); } /* white cards on a dark section */
 .has-video .cta-band { background: rgba(18,42,16,.6); }
 .has-video .section--dark .section__heading em { color: #9dd494; }
 .has-video .section__sub { color: #4b5563; }
