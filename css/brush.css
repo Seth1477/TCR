@@ -25,7 +25,6 @@
 .section--dark .section__heading em { color: #9dd494; }
 .wipe-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; margin-top: 36px; }
 .wipe-grid--two { grid-template-columns: repeat(2, 1fr); max-width: 860px; margin-left: auto; margin-right: auto; }
-.gallery-next { margin-top: 72px; }
 .wipe__frame {
   position: relative; overflow: hidden; aspect-ratio: 1 / 1;
   border: 5px solid var(--white); border-radius: 14px; box-shadow: 0 18px 46px rgba(0,0,0,.42);
@@ -78,7 +77,6 @@
   .has-video .hero--brush { background: rgba(18,42,16,.66); }
   .hero--brush { padding-bottom: 88px; }
   .has-video .section { padding: 48px 0; }
-  .gallery-next { margin-top: 52px; }
   .cta-band--photo { padding: 72px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
