@@ -61,8 +61,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/gallery.css">
   <link rel="stylesheet" href="/css/bg-video.css">
-  <link rel="stylesheet" href="/css/stages.css">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://tcrremoval.com/"}, {"@type": "ListItem", "position": 2, "name": "Concrete Removal", "item": "https://tcrremoval.com/concrete-removal/"}]}</script>
 </head>
 <body class="has-video">
@@ -156,46 +156,6 @@
   </div>
 </div>
 
-<!-- BEFORE / AFTER SLIDER -->
-<section class="slider-section section--dark" id="before-after">
-  <div class="container">
-    <div class="text-center">
-      <span class="section__label">Real Results</span>
-      <h2 class="section__heading">See the <em>Before &amp; After</em></h2>
-      <p class="section__sub">One of our Edmonton jobs: a cracked old driveway, then the same driveway broken up and ready to haul away. Drag the slider to compare.</p>
-    </div>
-
-    <div class="slider-outer">
-      <div class="slider-wrap" role="img" aria-label="Before and after concrete removal comparison">
-
-        <!-- AFTER = background (revealed as you drag left) -->
-        <img class="slider-bg-img" src="/images/concrete-after.jpeg" alt="After: the driveway broken up by TCR, ready to haul away">
-
-        <!-- BEFORE = overlay clipped from left, starts at 50% -->
-        <div class="slider-before-pane">
-          <img src="/images/concrete-before.jpeg" alt="Before: cracked concrete driveway in Edmonton">
-        </div>
-
-        <!-- Labels inside the image -->
-        <span class="slider-badge slider-badge--before">Before</span>
-        <span class="slider-badge slider-badge--after">After</span>
-
-        <!-- Drag handle -->
-        <div class="slider-handle">
-          <div class="slider-handle__btn">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2e5c28" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/><polyline points="9 18 15 12 9 6"/></svg>
-          </div>
-        </div>
-
-      </div>
-      <p class="slider-hint">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M6 14v0a6 6 0 0 0 6 6h4a6 6 0 0 0 6-6v-5"/></svg>
-        Drag left or right to compare
-      </p>
-    </div>
-  </div>
-</section>
-
 <!-- GOOGLE REVIEWS: moving banner, same block on every page. Add new ones as another <figure>. Wording is copied exactly from TCR's Google profile. -->
 <section class="section" id="reviews">
   <div class="container">
@@ -229,30 +189,111 @@
   </div>
 </section>
 
-<!-- WALKWAY JOB: before, during and after change by themselves in one frame (css/stages.css) -->
-<section class="section section--dark" id="walkway-job">
-  <div class="container stages-row">
-    <div class="stages">
-      <div class="stages__pic"><img src="/images/jobs/walkway-before.jpg" alt="Old, crumbling concrete walkway along the side of a house" width="1000" height="1000" loading="lazy" decoding="async"><span class="job__tag">Before</span></div>
-      <div class="stages__pic stages__pic--2"><img src="/images/jobs/walkway-during-1.jpg" alt="TCR crew lifting out a slab of the walkway with a Bobcat" width="900" height="900" loading="lazy" decoding="async"><span class="job__tag">During</span></div>
-      <div class="stages__pic stages__pic--3"><img src="/images/jobs/walkway-during-2.jpg" alt="The concrete gone and bare ground showing, with the house wall and windows covered" width="1000" height="1000" loading="lazy" decoding="async"><span class="job__tag">During</span></div>
-      <div class="stages__pic stages__pic--4"><img src="/images/jobs/walkway-after.jpg" alt="The same side yard after the job, with fresh soil where the walkway was" width="1000" height="1000" loading="lazy" decoding="async"><span class="job__tag job__tag--after">After</span></div>
+<!-- REAL JOBS: each frame changes from before to after by itself (css/gallery.css) -->
+<section class="section section--dark" id="jobs">
+  <div class="container">
+    <div class="text-center">
+      <span class="section__label">Our Work</span>
+      <h2 class="section__heading">Concrete Jobs <em>We've Done</em></h2>
+      <p class="section__sub">Watch each one change.</p>
     </div>
-    <div>
+    <div class="wipe-grid wipe-grid--two">
+      <figure class="wipe">
+        <div class="wipe__frame">
+          <img src="/images/concrete-before.jpeg" alt="Cracked concrete driveway in Edmonton" loading="lazy" decoding="async">
+          <span class="job__tag">Before</span>
+          <div class="wipe__after">
+            <img src="/images/concrete-after.jpeg" alt="The same driveway broken up by TCR, ready to haul away" fetchpriority="low" decoding="async">
+            <span class="job__tag job__tag--after wipe__tag">After</span>
+          </div>
+        </div>
+        <figcaption><h3>Cracked driveway, Edmonton</h3><p>An old driveway broken up and ready to haul away.</p></figcaption>
+      </figure>
+      <figure class="wipe">
+        <div class="wipe__frame">
+          <img src="/images/jobs/walkway-before.jpg" alt="Old, crumbling concrete walkway along the side of a house" loading="lazy" decoding="async">
+          <span class="job__tag">Before</span>
+          <div class="wipe__after">
+            <img src="/images/jobs/walkway-after.jpg" alt="The same side yard after the job, with fresh soil where the walkway was" fetchpriority="low" decoding="async">
+            <span class="job__tag job__tag--after wipe__tag">After</span>
+          </div>
+        </div>
+        <figcaption><h3>Old walkway</h3><p>Crumbling concrete beside a house, gone. Fresh soil in its place.</p></figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="section section--light" id="how-it-works">
+  <div class="container">
+    <div class="text-center">
+      <span class="section__label">Our Process</span>
+      <h2 class="section__heading">How <em>Concrete Removal</em> Works</h2>
+      <p class="section__sub">Simple, professional, and mess-free — here's what to expect from start to finish.</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="step__num">1</div>
+        <h4 class="step__title">Free Quote</h4>
+        <p class="step__text">Call or send us photos of your site. We'll give you a straight price — no sales pitch, no surprises.</p>
+      </div>
+      <div class="step">
+        <div class="step__num">2</div>
+        <h4 class="step__title">We Show Up</h4>
+        <p class="step__text">Our crew arrives on time with the right equipment — jackhammers, bobcats, and a haul truck ready to go.</p>
+      </div>
+      <div class="step">
+        <div class="step__num">3</div>
+        <h4 class="step__title">Break &amp; Remove</h4>
+        <p class="step__text">We break up the concrete efficiently and load every piece. No chunks left behind, no chunks left for you to deal with.</p>
+      </div>
+      <div class="step">
+        <div class="step__num">4</div>
+        <h4 class="step__title">Clean Site</h4>
+        <p class="step__text">We sweep up, rake the area, and leave the site ready for your next step — whether that's new concrete, asphalt, or landscaping.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SAME WALKWAY JOB, IN PROGRESS -->
+<section class="section section--dark" id="in-progress">
+  <div class="container">
+    <div class="text-center">
       <span class="section__label">Start to Finish</span>
-      <h2 class="section__heading">Old Walkway Out, <em>Fresh Soil In</em></h2>
-      <p class="section__sub">One of our jobs: a crumbling concrete walkway right up against a house.</p>
-      <ol class="stages__list">
-        <li><strong>Before:</strong> the old concrete was breaking apart, with weeds growing through.</li>
-        <li><strong>During:</strong> we covered the wall and windows, then lifted the slabs out.</li>
-        <li><strong>After:</strong> concrete gone, fresh soil down, yard left clean.</li>
-      </ol>
+      <h2 class="section__heading">How the Walkway <em>Came Out</em></h2>
+      <p class="section__sub">The same walkway job, while we were working on it.</p>
+    </div>
+    <div class="wipe-grid wipe-grid--two">
+      <figure class="wipe">
+        <div class="wipe__frame">
+          <img src="/images/jobs/walkway-before.jpg" alt="Old, crumbling concrete walkway along the side of a house" loading="lazy" decoding="async">
+          <span class="job__tag">Before</span>
+          <div class="wipe__after">
+            <img src="/images/jobs/walkway-during-1.jpg" alt="TCR crew lifting out a slab of the walkway with a Bobcat" fetchpriority="low" decoding="async">
+            <span class="job__tag wipe__tag">During</span>
+          </div>
+        </div>
+        <figcaption><h3>1. Slabs lifted out</h3><p>The old concrete comes up in pieces and gets carried off.</p></figcaption>
+      </figure>
+      <figure class="wipe">
+        <div class="wipe__frame">
+          <img src="/images/jobs/walkway-during-2.jpg" alt="The concrete gone and bare ground showing, with the house wall and windows covered" loading="lazy" decoding="async">
+          <span class="job__tag">During</span>
+          <div class="wipe__after">
+            <img src="/images/jobs/walkway-after.jpg" alt="The same side yard after the job, with fresh soil where the walkway was" fetchpriority="low" decoding="async">
+            <span class="job__tag job__tag--after wipe__tag">After</span>
+          </div>
+        </div>
+        <figcaption><h3>2. Cleaned up</h3><p>Wall and windows covered while we work, then fresh soil goes down.</p></figcaption>
+      </figure>
     </div>
   </div>
 </section>
 
 <!-- WHAT WE REMOVE -->
-<section class="section section--light">
+<section class="section">
   <div class="container">
     <div class="text-center">
       <span class="section__label">What We Remove</span>
@@ -297,39 +338,6 @@
             <li>Retaining walls</li>
           </ul>
         </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- HOW IT WORKS -->
-<section class="section">
-  <div class="container">
-    <div class="text-center">
-      <span class="section__label">Our Process</span>
-      <h2 class="section__heading">How <em>Concrete Removal</em> Works</h2>
-      <p class="section__sub">Simple, professional, and mess-free — here's what to expect from start to finish.</p>
-    </div>
-    <div class="steps">
-      <div class="step">
-        <div class="step__num">1</div>
-        <h4 class="step__title">Free Quote</h4>
-        <p class="step__text">Call or send us photos of your site. We'll give you a straight price — no sales pitch, no surprises.</p>
-      </div>
-      <div class="step">
-        <div class="step__num">2</div>
-        <h4 class="step__title">We Show Up</h4>
-        <p class="step__text">Our crew arrives on time with the right equipment — jackhammers, bobcats, and a haul truck ready to go.</p>
-      </div>
-      <div class="step">
-        <div class="step__num">3</div>
-        <h4 class="step__title">Break &amp; Remove</h4>
-        <p class="step__text">We break up the concrete efficiently and load every piece. No chunks left behind, no chunks left for you to deal with.</p>
-      </div>
-      <div class="step">
-        <div class="step__num">4</div>
-        <h4 class="step__title">Clean Site</h4>
-        <p class="step__text">We sweep up, rake the area, and leave the site ready for your next step — whether that's new concrete, asphalt, or landscaping.</p>
       </div>
     </div>
   </div>

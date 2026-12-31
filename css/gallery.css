@@ -1,4 +1,4 @@
-/* Self-changing before/after photos. Used on the brush and tree removal pages, on a dark section. */
+/* Self-changing before/after photos. Used on the concrete, brush and tree removal pages, on a dark section. */
 
 /* ---- Photo gallery: before and after change in the same frame ---- */
 .section--dark .section__heading em { color: #9dd494; }
@@ -11,6 +11,7 @@
 }
 .wipe:hover .wipe__frame { transform: translateY(-6px); box-shadow: 0 26px 60px rgba(0,0,0,.5); }
 .wipe__frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Photos in .wipe__after must not use loading="lazy": while clipped they count as off screen, so they would load too late. */
 .wipe__after { position: absolute; inset: 0; animation: wipe 9s ease-in-out infinite; }
 .wipe__tag { left: auto; right: 12px; }
 .wipe:nth-child(2) .wipe__after { animation-delay: -7.5s; }
