@@ -1,4 +1,8 @@
-/* Background video, used on the concrete, brush and tree removal pages. The still picture is set on .bg-video in the page. */
+/* Tree line and background video, used on the concrete, brush and tree removal pages. The still picture is set on .bg-video in the page. */
+
+/* ---- Jagged tree line where the hero meets the green bar ---- */
+.hero--treeline { padding-bottom: 120px; }
+.treeline { position: absolute; left: 0; bottom: -1px; width: 100%; height: 54px; fill: var(--green); }
 
 /* ---- Silent video behind the whole page; sections above it are see-through ---- */
 .bg-video { position: fixed; inset: 0; height: 100vh; height: 100lvh; z-index: -1; background: var(--green3) center / cover; }
@@ -20,6 +24,7 @@
 }
 
 @media (max-width: 600px) {
+  .hero--treeline { padding-bottom: 88px; }
   .has-video .hero { background: rgba(18,42,16,.66); }
   .has-video .section { padding: 48px 0; }
 }

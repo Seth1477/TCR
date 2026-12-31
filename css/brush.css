@@ -1,9 +1,5 @@
 /* Brush removal page only */
 
-/* ---- Hero ---- */
-.hero--brush { padding-bottom: 120px; }
-.treeline { position: absolute; left: 0; bottom: -1px; width: 100%; height: 54px; fill: var(--green); }
-
 /* ---- Steps: joined by a line ---- */
 .steps { position: relative; }
 .step { border-top: 5px solid var(--accent); color: var(--text); }
@@ -24,7 +20,6 @@
 .reveal.is-in { opacity: 1; translate: 0 0; }
 
 @media (max-width: 600px) {
-  .hero--brush { padding-bottom: 88px; }
   .cta-band--photo { padding: 72px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
