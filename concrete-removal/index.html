@@ -61,9 +61,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/bg-video.css">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://tcrremoval.com/"}, {"@type": "ListItem", "position": 2, "name": "Concrete Removal", "item": "https://tcrremoval.com/concrete-removal/"}]}</script>
 </head>
-<body>
+<body class="has-video">
+
+<!-- BACKGROUND VIDEO: silent, sits behind the whole page. js/bg-video.js picks the phone or desktop file. -->
+<div class="bg-video bg-video--bright" style="background-image: url(/video/concrete-saw.jpg)" aria-hidden="true"><video muted loop playsinline preload="none" tabindex="-1" poster="/video/concrete-saw.jpg" data-large="/video/concrete-saw.mp4" data-small="/video/concrete-saw-sm.mp4"></video></div>
+<button type="button" class="bg-video__pause" aria-label="Pause background video" hidden>❚❚</button>
 
 <!-- HEADER -->
 <header class="site-header">
@@ -151,7 +156,7 @@
 </div>
 
 <!-- BEFORE / AFTER SLIDER -->
-<section class="slider-section" id="before-after">
+<section class="slider-section section--dark" id="before-after">
   <div class="container">
     <div class="text-center">
       <span class="section__label">Real Results</span>
@@ -454,5 +459,6 @@
 
 <script src="/js/nav.js"></script>
 <script src="/js/reviews.js"></script>
+<script src="/js/bg-video.js"></script>
 </body>
 </html>
